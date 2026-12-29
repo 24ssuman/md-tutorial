@@ -10,6 +10,8 @@
   // ---------------------------------------------------------------------------
   // Course map. Order here is the sidebar order and the prev/next order.
   // ---------------------------------------------------------------------------
+  // `num` is the number shown to readers. `id` is the key under which finished modules are stored in the browser, so it
+  // stays fixed when modules are renumbered (id "12" is Module 11, ids "11" to "11f" are Modules 12.1 to 12.6).
   MD.MODULES = [
     { id: "01", file: "01-intro.html", num: "1", title: "Introduction to Molecular Dynamics", short: "Intro to MD", group: "Core Modules",
       desc: "What MD is, why we simulate, ensembles (NVE/NVT/NPT), periodic boundaries, and a Python refresher." },
@@ -27,14 +29,24 @@
       desc: "Gaussian hill deposition, well-tempered metadynamics, and recovering the free-energy profile." },
     { id: "08", file: "08-lj-fluid.html", num: "8", title: "Multi-Particle LJ Simulation with ASE", short: "LJ fluid (ASE)", group: "Core Modules",
       desc: "A 3D Lennard-Jones fluid: ASE workflow, minimization, NVT dynamics, and the radial distribution function." },
-    { id: "09", file: "09-water-model.html", num: "9", title: "Building a Water Model: Bonded Terms and SPC", short: "Water model (SPC)", group: "Core Modules",
+    { id: "09", file: "09-water-model.html", num: "9", title: "Building a Water Model: Bonded Terms and SPC", short: "Water model (SPC)", group: "Water Track",
       desc: "Bond and angle terms, partial charges plus Lennard-Jones, rigid SPC/SPC/E and flexible SPC/Fw water, run with ASE." },
-    { id: "10", file: "10-water-models.html", num: "10", title: "A Survey of Water Models", short: "Water-model survey", group: "Core Modules",
+    { id: "10", file: "10-water-models.html", num: "10", title: "A Survey of Water Models", short: "Water-model survey", group: "Water Track",
       desc: "TIP3P, TIP4P, TIP5P and their descendants; flexible, polarisable and quantum models; where the parameters come from." },
-    { id: "11", file: "11-mb-pol.html", num: "11", title: "MB-pol: Water from Many-Body Quantum Chemistry", short: "MB-pol", group: "Core Modules",
-      desc: "The many-body expansion, the MB-pol potential energy function, and how it reproduces water from clusters to the liquid." },
-    { id: "12", file: "12-water-properties.html", num: "12", title: "Measuring Liquid Water: Simulation vs Experiment", short: "Water properties", group: "Core Modules",
+    { id: "12", file: "12-water-properties.html", num: "11", title: "Measuring Liquid Water: Simulation vs Experiment", short: "Water properties", group: "Water Track",
       desc: "Compute energy, structure, diffusion, the dielectric constant and the heat of vaporisation, and compare with experiment." },
+    { id: "11", file: "11-mb-pol.html", num: "12.1", title: "MB-nrg Models: the Key Idea behind MB-pol", short: "MB-nrg: the key idea", group: "MB-pol Track",
+      desc: "The many-body expansion, why water needs it, and the MB-nrg recipe: physics plus learned short-range corrections." },
+    { id: "11b", file: "11b-mbnrg-physics.html", num: "12.2", title: "The Physics Part of MB-pol", short: "V_phys: the physics", group: "MB-pol Track",
+      desc: "Geometry-dependent charges, Thole damping, self-consistent induced dipoles and dispersion, evaluated live." },
+    { id: "11c", file: "11c-mbnrg-pips.html", num: "12.3", title: "The Learned Part: PIPs and PIFS", short: "PIPs and PIFS", group: "MB-pol Track",
+      desc: "Permutationally invariant polynomials and Fourier series, switching functions, and the holes of polynomial models." },
+    { id: "11d", file: "11d-mbnrg-fitting.html", num: "12.4", title: "Training and Assembling MB-pol", short: "Training MB-pol", group: "MB-pol Track",
+      desc: "Reference calculations, training sets, weighted ridge regression, and one complete energy evaluation." },
+    { id: "11e", file: "11e-mbpol-experiment.html", num: "12.5", title: "MB-pol versus Experiment", short: "MB-pol vs experiment", group: "MB-pol Track",
+      desc: "What MB-pol reproduces from the dimer spectrum to the liquid and the ices, and where it falls short." },
+    { id: "11f", file: "11f-mbx-ase.html", num: "12.6", title: "Running MB-pol: MBX with ASE", short: "MBX with ASE", group: "MB-pol Track",
+      desc: "Install MBX and its ASE plugin, verify it, decompose a dimer, and run molecular dynamics of liquid water." },
     { id: "s1", file: "s1-choosing-cvs.html", num: "S1", title: "Choosing Good Collective Variables", short: "Choosing good CVs", group: "Supplements",
       desc: "How to pick collective variables that actually resolve barriers in multi-dimensional landscapes." },
     { id: "s2", file: "s2-wham.html", num: "S2", title: "WHAM Walkthrough", short: "WHAM walkthrough", group: "Supplements",

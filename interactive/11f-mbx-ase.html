@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 12.6 — Running MB-pol: MBX with ASE · MD Tutorial</title>
+<meta name="description" content="Install MBX and its ASE plugin, verify it, decompose the water dimer and trimer, and run molecular dynamics of liquid water with MB-pol from Python.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("md-theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+  /* page-local */
+  .lab select { max-width: 100%; }
+  .lab .lab-stage > * { min-width: 0; }
+  ol.refs { font-size: 14.5px; color: var(--ink-2); list-style: none; padding-left: 0; }
+  ol.refs li { margin: 0.3rem 0; scroll-margin-top: 5rem; }
+  .lab pre.json { margin: 0; padding: 0.9rem 1rem; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body data-module="11f">
+<main id="main">
+<article class="content">
+
+<header class="hero step">
+  <div class="eyebrow">Module 12.6 · MB-pol track</div>
+  <h1>Running MB-pol: MBX with ASE</h1>
+  <p class="lede"><strong>MBX</strong> is the C++ library from the Paesani group that evaluates MB-nrg models. Its plugin turns MB-pol into an ordinary ASE calculator, so everything you learned in Module 8 (<code>atoms.get_potential_energy()</code>, integrators, trajectories) works unchanged.</p>
+  <div class="meta-row">
+    <span class="chip"><b>Prerequisites</b> Modules 8 and 12.1–12.4; a terminal on Linux or macOS</span>
+    <span class="chip"><b>What you do</b> Install, verify, decompose a dimer, run liquid water</span>
+  </div>
+  <div class="objectives">
+    <h3>What you will learn</h3>
+    <ul>
+      <li>How to build MBX as a shared library and install the ASE plugin.</li>
+      <li>What each line of <code>mbx.json</code> means, in terms of the theory of 12.2 and 12.3.</li>
+      <li>How to read the energy terms of MB-pol from Python.</li>
+      <li>How to run and check an MD simulation of the liquid.</li>
+    </ul>
+  </div>
+  <div class="callout warn">
+    <div class="callout-title">Status of this page: not yet run with MBX</div>
+    <p>The installation steps follow the MBX documentation, version 1.4.0, read in December 2026 [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]. We have not installed MBX for this course yet. Our script was tested only against a stand-in calculator with the same interface. The expected energies come from our own Python evaluation of the published equations (12.1). If your output differs from this page, trust MBX and its documentation.</p>
+  </div>
+</header>
+
+<section class="lesson step">
+  <h2 data-toc="Install"><span class="lesson-num">Lesson 1</span>Install MBX and the Plugin</h2>
+  <h3>What you need</h3>
+  <ul>
+    <li>a C++ compiler: g++ 9.3 or newer, or Intel <code>icpx</code>;</li>
+    <li>the FFTW library, and the autotools (<code>autoconf</code>, <code>automake</code>, <code>libtool</code>);</li>
+    <li>Python 3.10 or newer with <code>numpy</code> and <code>ase</code>;</li>
+    <li>GSL only for the optional <code>normal_modes</code> program.</li>
+  </ul>
+  <p>On Ubuntu or Debian:</p>
+  <div class="code-static"><pre><code class="language-bash">sudo apt-get install -y g++ make libfftw3-dev autoconf automake libtool</code></pre></div>
+  <h3>Build</h3>
+  <div class="code-static"><pre><code class="language-bash">git clone https://github.com/paesanilab/MBX.git
+cd MBX
+export MBX_HOME="$PWD"            # the plugin looks for the library in $MBX_HOME/lib
+
+autoreconf -fi
+./configure --enable-shared       # a shared library is required for Python
+make -j 4
+make install</code></pre></div>
+  <p>Compilation takes a while: the polynomials of all supported molecules are long generated source files. Then run the unit tests, which must all pass:</p>
+  <div class="code-static"><pre><code class="language-bash">make check</code></pre></div>
+  <h3>Install the ASE plugin</h3>
+  <div class="code-static"><pre><code class="language-bash">python3 -m venv ~/mbx-env && source ~/mbx-env/bin/activate      # optional, keeps things separate
+cd "$MBX_HOME/plugins/ase"
+pip install -e .
+python -c "import ase_mbx; print('plugin found')"</code></pre></div>
+  <p><code>MBX_HOME</code> must be set in every shell in which you use the plugin. Put the <code>export</code> line, with the full path, into <code>~/.bashrc</code> or your job script.</p>
+  <div class="callout warn">
+    <div class="callout-title">LAMMPS needs a separate build</div>
+    <p>The MPI build for LAMMPS is not compatible with Python. Use two separate MBX directories if you need both [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>].</p>
+  </div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="The settings file"><span class="lesson-num">Lesson 2</span>The Settings File <code>mbx.json</code></h2>
+  <p>MBX reads its numerical settings from a JSON file. You now know the theory behind every line:</p>
+  <table>
+    <thead><tr><th>Key</th><th>Meaning</th><th>Value for water</th><th>Theory</th></tr></thead>
+    <tbody>
+      <tr><td><code>twobody_cutoff</code></td><td>O···O distance up to which two-body polynomials are evaluated (Å)</td><td>6.5</td><td>12.3, switch 4.5–6.5 Å</td></tr>
+      <tr><td><code>threebody_cutoff</code></td><td>the same for three-body polynomials</td><td>4.5</td><td>12.3</td></tr>
+      <tr><td><code>realspace_cutoff</code></td><td>cutoff of real-space electrostatics and dispersion (Å)</td><td>9.0 periodic; very large for clusters</td><td>Supplement S3</td></tr>
+      <tr><td><code>alpha_ewald_elec</code>, <code>alpha_ewald_disp</code></td><td>Ewald splitting for electrostatics and dispersion (Å⁻¹)</td><td><strong>0.6 periodic, 0.0 for clusters</strong></td><td>Supplement S3</td></tr>
+      <tr><td><code>grid_density_*</code>, <code>spline_order_*</code></td><td>particle-mesh grid points per Å, spline order</td><td>2.5, 6</td><td>Supplement S3</td></tr>
+      <tr><td><code>dipole_method</code></td><td>solver for the induced dipoles: <code>iter</code>, <code>cg</code>, <code>aspc</code></td><td><code>cg</code></td><td>12.2, Lesson 3</td></tr>
+      <tr><td><code>dipole_tolerance</code>, <code>dipole_max_it</code></td><td>convergence threshold, maximum iterations</td><td>1e-8, 100</td><td>12.2</td></tr>
+      <tr><td><code>ignore_2b_poly</code>, <code>ignore_3b_poly</code></td><td>switch polynomials off for the listed molecules</td><td><code>[]</code></td><td>useful for learning: gives $V_\text{phys}$ alone</td></tr>
+      <tr><td><code>box</code></td><td>cell, 9 numbers</td><td><code>[]</code>, ASE passes the cell</td><td></td></tr>
+    </tbody>
+  </table>
+  <p>The most common mistake is the Ewald parameter: it must be zero for an isolated cluster and non-zero for a periodic box. The plugin checks this against <code>atoms.pbc</code>. Generate a file for your case:</p>
+  <div id="lab-json"></div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="First energy"><span class="lesson-num">Lesson 3</span>First Energy: Verify the Installation</h2>
+  <p>Never start with a production run. Start with a number you can compare. The MBX documentation gives energy and forces for one distorted water molecule [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]:</p>
+  <div class="code-static"><pre><code class="language-python">from ase import Atoms
+from ase_mbx import MBXCalculator
+
+atoms = Atoms("OH2", positions=[[0, 0, 0], [0, 0, 1], [1, 0, 0]])     # order: O, H, H
+atoms.calc = MBXCalculator(
+    json_file="mbx.json",        # cluster version: both alpha_ewald values are 0.0
+    nat_monomers=[3],            # atoms in each molecule
+    monomer_names=["h2o"],       # "h2o" selects MB-pol
+)
+print(atoms.get_potential_energy())      # expected: 0.196946434 eV
+print(atoms.get_forces())</code></pre></div>
+  <table>
+    <thead><tr><th>Expected forces (eV/Å)</th><th class="num">$x$</th><th class="num">$y$</th><th class="num">$z$</th></tr></thead>
+    <tbody>
+      <tr><td>O</td><td class="num">2.516990</td><td class="num">0</td><td class="num">2.516990</td></tr>
+      <tr><td>H1</td><td class="num">−1.058505</td><td class="num">0</td><td class="num">−1.458485</td></tr>
+      <tr><td>H2</td><td class="num">−1.458485</td><td class="num">0</td><td class="num">−1.058505</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn">
+    <div class="callout-title">Atom order, and a trap</div>
+    <p>MBX does not search for molecules. Atoms must come molecule by molecule, each as O, H, H. In ASE the formula <code>"H2O"</code> produces the order H, H, O; use <code>"OH2"</code>. The MBX example uses <code>Atoms("H2O")</code> and overrides the names with <code>atom_names</code>. Its energy is correct, but ASE then assigns the mass of hydrogen to the oxygen position, which would ruin a dynamics run.</p>
+  </div>
+  <p>For many molecules let the plugin work out the lists:</p>
+  <div class="code-static"><pre><code class="language-python">from ase_mbx.monomers import infer_mbx_monomers
+
+monomer_names, nat_monomers = infer_mbx_monomers(atoms.get_chemical_symbols())</code></pre></div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Look inside"><span class="lesson-num">Lesson 4</span>Look Inside: Dimer and Trimer</h2>
+  <p>We collected the exercises of this module in one script, <a href="assets/code/mbx_ase_water.py" download><code>mbx_ase_water.py</code></a>. It writes the right <code>mbx.json</code> itself.</p>
+  <div class="code-static"><pre><code class="language-bash">python mbx_ase_water.py check      # Lesson 3 as a PASS/FAIL test
+python mbx_ase_water.py dimer      # energy terms at the dimer minimum
+python mbx_ase_water.py scan       # dimer energy against O...O distance
+python mbx_ase_water.py trimer     # many-body decomposition of a cyclic trimer</code></pre></div>
+  <p>The plugin exposes the terms of 12.4 separately:</p>
+  <div class="code-static"><pre><code class="language-python">parts = atoms.calc.get_energy_component_breakdown(atoms)          # all in eV
+parts.one_body, parts.two_body, parts.three_body                  # one-body surface, 2B and 3B polynomials
+parts.dispersion, parts.electrostatics
+
+elec = atoms.calc.get_electrostatic_energy_breakdown(atoms)
+elec.permanent, elec.induced                                      # V_qq and V_ind
+
+mu = atoms.calc.get_induced_site_dipoles(atoms)                   # e Å, sites O H H M per molecule
+q  = atoms.calc.get_electrostatic_site_charges(atoms)             # geometry-dependent charges</code></pre></div>
+  <p>For the MB-pol dimer minimum you should find these values, which are the lab of 12.2 at 2.92 Å:</p>
+  <table>
+    <thead><tr><th>Term</th><th>Attribute</th><th class="num">Expected (kcal/mol)</th></tr></thead>
+    <tbody>
+      <tr><td>Distortion of the molecules</td><td><code>one_body</code></td><td class="num">+0.029</td></tr>
+      <tr><td>Two-body polynomial</td><td><code>two_body</code></td><td class="num">+4.116</td></tr>
+      <tr><td>Dispersion</td><td><code>dispersion</code></td><td class="num">−2.197</td></tr>
+      <tr><td>Permanent electrostatics</td><td><code>permanent</code></td><td class="num">−5.702</td></tr>
+      <tr><td>Induction</td><td><code>induced</code></td><td class="num">−1.210</td></tr>
+      <tr><td><strong>Total</strong></td><td></td><td class="num"><strong>−4.963</strong></td></tr>
+    </tbody>
+  </table>
+  <p>For the trimer the script computes the seven subsystem energies and combines them as in 12.1. Expected: one-body +0.319, two-body −13.750, three-body −2.260 kcal/mol.</p>
+  <div class="quiz" data-answer="2">
+    <p class="q">Why is <code>parts.two_body</code> positive although two water molecules attract each other?</p>
+    <ol class="choices">
+      <li>The dimer is not at its minimum.</li>
+      <li>It is only the polynomial. The attractive two-body physics is listed under dispersion and electrostatics.</li>
+      <li>ASE uses the opposite sign convention.</li>
+    </ol>
+    <div class="explain">The two-body <em>energy</em> of the many-body expansion is polynomial + dispersion + electrostatics of the pair. Do not confuse the field name with $\varepsilon^{2B}$.</div>
+  </div>
+  <details class="code-cell">
+    <summary>The complete script</summary>
+    <pre><code class="language-python">"""MB-pol water with ASE and MBX (course module 12.6).
+
+Needs: MBX built with --enable-shared, its ASE plugin (package ase_mbx), ase, numpy,
+and the environment variable MBX_HOME.  See https://github.com/paesanilab/MBX
+
+    python mbx_ase_water.py check                 one molecule against the reference in the MBX documentation
+    python mbx_ase_water.py dimer                 energy terms of the MB-pol dimer minimum
+    python mbx_ase_water.py scan                  dimer energy against the O...O distance
+    python mbx_ase_water.py trimer                many-body decomposition of a cyclic trimer
+    python mbx_ase_water.py md initial.extxyz     periodic liquid: NVT equilibration, then NVE
+"""
+import argparse
+import json
+
+import numpy as np
+from ase import Atoms, io, units
+
+KCAL = units.kcal / units.mol          # 1 kcal/mol in eV
+
+# MB-pol dimer minimum and a cyclic trimer (O...O = 2.80 A), order O H H per molecule, in Angstrom
+DIMER = np.array([
+    [ 0.068734,  0.006163, -0.102246],
+    [ 1.014443,  0.005286,  0.084680],
+    [-0.351305,  0.006169,  0.757475],
+    [ 2.975485,  0.004340,  0.174119],
+    [ 3.344754,  0.763855, -0.279241],
+    [ 3.344623, -0.755217, -0.279265],
+])
+TRIMER = np.array([
+    [ 1.618919, -0.034615,  0.104815],
+    [ 1.006324,  0.711133,  0.014672],
+    [ 2.254447,  0.231388,  0.768511],
+    [-0.774103,  1.404243, -0.091174],
+    [-1.117305,  0.498539, -0.054338],
+    [-1.162037,  1.794661, -0.874359],
+    [-0.837889, -1.386841,  0.066004],
+    [ 0.113539, -1.244888,  0.179289],
+    [-1.101364, -1.974559,  0.773610],
+])
+
+# Expected values in kcal/mol, from an independent Python evaluation of the published MB-pol equations
+EXPECT_DIMER = dict(one_body=0.029, two_body=4.116, dispersion=-2.197, permanent=-5.702, induced=-1.210, total=-4.963)
+
+
+def write_json(name, periodic, no_2b=False, no_3b=False):
+    """Write the MBX settings file. Ewald must be off (0.0) for clusters and on for periodic boxes."""
+    alpha = 0.6 if periodic else 0.0
+    settings = {
+        "box": [],                                   # the cell is passed by ASE
+        "realspace_cutoff": 9.0 if periodic else 100.0,
+        "twobody_cutoff": 6.5, "threebody_cutoff": 4.5,          # where MB-pol switches its polynomials off
+        "dipole_method": "cg", "dipole_tolerance": 1e-8, "dipole_max_it": 100,
+        "alpha_ewald_elec": alpha, "grid_density_elec": 2.5, "spline_order_elec": 6,
+        "alpha_ewald_disp": alpha, "grid_density_disp": 2.5, "spline_order_disp": 6,
+        "ignore_2b_poly": [["h2o", "h2o"]] if no_2b else [],
+        "ignore_3b_poly": [["h2o", "h2o", "h2o"]] if no_3b else [],
+    }
+    with open(name, "w") as f:
+        json.dump({"Note": "MB-pol water", "MBX": settings}, f, indent=2)
+    return name
+
+
+def attach_mbx(atoms, periodic=False, **options):
+    """Give an O,H,H,O,H,H,... Atoms object an MB-pol calculator."""
+    from ase_mbx import MBXCalculator
+    n = len(atoms) // 3
+    if atoms.get_chemical_symbols() != ["O", "H", "H"] * n:
+        raise ValueError("MBX needs the atoms molecule by molecule in the order O, H, H")
+    atoms.pbc = periodic
+    name = write_json("mbx_periodic.json" if periodic else "mbx_cluster.json", periodic, **options)
+    atoms.calc = MBXCalculator(json_file=name, nat_monomers=[3] * n, monomer_names=["h2o"] * n)
+    return atoms
+
+
+def cluster(positions):
+    return attach_mbx(Atoms("OH2" * (len(positions) // 3), positions=positions))
+
+
+def energy(positions):
+    return cluster(positions).get_potential_energy() / KCAL
+
+
+def check():
+    atoms = cluster([[0, 0, 0], [0, 0, 1], [1, 0, 0]])
+    e, f = atoms.get_potential_energy(), atoms.get_forces()
+    ref_f = [[2.516989500971, 0, 2.516989500971], [-1.058504812470, 0, -1.458484688502], [-1.458484688502, 0, -1.058504812470]]
+    print(f"energy {e:.9f} eV   (MBX documentation: 0.196946434)")
+    print(f"largest force difference {np.abs(f - ref_f).max():.1e} eV/A")
+    print("PASS" if abs(e - 0.196946434111) &lt; 1e-6 and np.allclose(f, ref_f, atol=1e-5) else "FAIL")
+
+
+def dimer():
+    atoms = cluster(DIMER)
+    total = atoms.get_potential_energy() / KCAL
+    parts, elec = atoms.calc.get_energy_component_breakdown(atoms), atoms.calc.get_electrostatic_energy_breakdown(atoms)
+    found = dict(one_body=parts.one_body, two_body=parts.two_body, dispersion=parts.dispersion, permanent=elec.permanent, induced=elec.induced)
+    found = {k: v / KCAL for k, v in found.items()} | dict(total=total)
+    print("term           MBX   expected  (kcal/mol)")
+    for k, v in EXPECT_DIMER.items():
+        print(f"{k:&lt;11}{found[k]:8.3f} {v:9.3f}")
+
+
+def scan():
+    a, b = DIMER[:3], DIMER[3:]
+    axis = b[0] - a[0]
+    r0 = np.linalg.norm(axis)
+    e_far = energy(a) + energy(b)
+    print("R_OO (A)   interaction energy (kcal/mol)")
+    for r in np.arange(2.4, 8.01, 0.2):
+        moved = b + (r - r0) * axis / r0
+        print(f"{r:7.2f} {energy(np.vstack([a, moved])) - e_far:12.3f}")
+
+
+def trimer():
+    from itertools import combinations
+    w = TRIMER.reshape(3, 3, 3)
+    e = {s: energy(np.vstack([w[i] for i in s])) for k in (1, 2, 3) for s in combinations(range(3), k)}
+    e2 = {s: e[s] - e[s[:1]] - e[s[1:]] for s in combinations(range(3), 2)}
+    e3 = e[0, 1, 2] - sum(e2.values()) - sum(e[i,] for i in range(3))
+    print(f"one-body {sum(e[i,] for i in range(3)):8.3f}\ntwo-body {sum(e2.values()):8.3f}\nthree-body {e3:6.3f}   kcal/mol")
+
+
+def md(args):
+    from ase.md.langevin import Langevin
+    from ase.md.velocitydistribution import MaxwellBoltzmannDistribution, Stationary
+    from ase.md.verlet import VelocityVerlet
+    atoms = attach_mbx(io.read(args.init), periodic=True)
+    if min(atoms.cell.lengths()) &lt; 2 * 9.0:
+        raise ValueError("the box must be at least twice the real-space cutoff (9 A)")
+    rng = np.random.default_rng(1)
+    MaxwellBoltzmannDistribution(atoms, temperature_K=args.temp, rng=rng)
+    Stationary(atoms)
+    n, dt = len(atoms) // 3, args.dt * units.fs
+
+    def log(dyn):
+        ep, ek = atoms.get_potential_energy() / n / KCAL, atoms.get_kinetic_energy() / n / KCAL
+        print(f"{dyn.get_time() / units.fs / 1000:8.3f} ps  T {atoms.get_temperature():6.1f} K  Epot {ep:9.4f}  Etot {ep + ek:9.4f} kcal/mol per molecule", flush=True)
+
+    print("NVT")
+    nvt = Langevin(atoms, dt, temperature_K=args.temp, friction=0.01 / units.fs, rng=rng)
+    nvt.attach(log, args.every, nvt)
+    nvt.run(args.nvt)
+    print("NVE: Etot must stay constant")
+    nve = VelocityVerlet(atoms, dt, trajectory="nve.traj", loginterval=args.every)
+    nve.attach(log, args.every, nve)
+    nve.run(args.nve)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="task", required=True)
+    for name in ("check", "dimer", "scan", "trimer"):
+        sub.add_parser(name)
+    q = sub.add_parser("md")
+    q.add_argument("init", help="starting box, e.g. plugins/ase/examples/water/initial.extxyz of MBX")
+    q.add_argument("--temp", type=float, default=298.15, help="temperature in K")
+    q.add_argument("--dt", type=float, default=0.5, help="time step in fs")
+    q.add_argument("--nvt", type=int, default=2000, help="equilibration steps")
+    q.add_argument("--nve", type=int, default=2000, help="production steps")
+    q.add_argument("--every", type=int, default=20, help="print interval in steps")
+    a = p.parse_args()
+    md(a) if a.task == "md" else globals()[a.task]()</code></pre>
+  </details>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Liquid water MD"><span class="lesson-num">Lesson 5</span>Molecular Dynamics of the Liquid</h2>
+  <p>MBX ships an equilibrated box of 256 water molecules (cubic, 19.655 Å). Start with a short test:</p>
+  <div class="code-static"><pre><code class="language-bash">export OMP_NUM_THREADS=8          # MBX runs in parallel with OpenMP
+python mbx_ase_water.py md $MBX_HOME/plugins/ase/examples/water/initial.extxyz --nvt 200 --nve 200</code></pre></div>
+  <p>Check three things before going further:</p>
+  <ol>
+    <li><strong>Time per step.</strong> Repeat with 1, 2, 4, 8 threads. Choose the number after which it stops getting faster, and estimate your production run from it.</li>
+    <li><strong>Energy conservation.</strong> In the NVE part <code>Etot</code> may fluctuate but must not drift (Module 2).</li>
+    <li><strong>Time step.</strong> MB-pol is flexible; the O–H stretch has a period of about 9 fs. Use 0.5 fs at most, or 0.2 fs for spectra. There is no rigid-water constraint, unlike in Module 9.</li>
+  </ol>
+  <h3>The example driver that comes with MBX</h3>
+  <p>For longer runs the plugin includes a driver with restarts and NVE, NVT and NPT ensembles. It writes <code>mbx.json</code> automatically [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]:</p>
+  <div class="code-static"><pre><code class="language-bash">cd $MBX_HOME/plugins/ase/examples/water
+python mbx_md.py -work_path . -init_file initial.extxyz -pbc True \
+    -ensemble npt -npt_coupling iso -pressure 1.0 -temp 298.15 \
+    -time_step 0.5 -sim_time 100 -interval 100        # sim_time in ps, interval in steps</code></pre></div>
+  <h3>Analyse with what you already have</h3>
+  <p>The trajectory is an ordinary ASE trajectory. The analysis functions of <a href="12-water-properties.html">Module 11</a> ($g_{OO}$, diffusion, density) apply without change, with one exception: for the dielectric constant the cell dipole must include the <em>induced</em> dipoles and the M-site charges, not just fixed atomic charges.</p>
+  <table>
+    <thead><tr><th>Quantity at 298 K</th><th class="num">Published MB-pol, classical [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</th><th class="num">Experiment</th></tr></thead>
+    <tbody>
+      <tr><td>Density (g/cm³)</td><td class="num">1.007</td><td class="num">0.997</td></tr>
+      <tr><td>Diffusion coefficient (Å²/ps), 256 molecules</td><td class="num">0.23</td><td class="num">0.23</td></tr>
+      <tr><td>Heat of vaporisation (kcal/mol)</td><td class="num">10.9</td><td class="num">10.5</td></tr>
+    </tbody>
+  </table>
+  <details class="exercise">
+    <summary>Exercise — What does the learned part do to the liquid?</summary>
+    <p>Use <code>write_json(..., no_3b=True)</code> to switch off the three-body polynomials and compare the potential energy per molecule for <em>one</em> frame of the liquid with the full model. Then do the same with <code>no_2b=True</code>. Predict the signs first. Why should you not run dynamics with <code>no_2b=True</code>?</p>
+    <details class="reveal">
+      <summary>Hint and answer</summary>
+      <p>From 12.1 and 12.2: in the cyclic trimer the three-body polynomial adds +0.2 kcal/mol, a small correction. The two-body polynomial adds about +5 kcal/mol per hydrogen bond, because it supplies the Pauli repulsion. Without it the energy becomes far too negative, and nothing keeps the molecules apart: a dynamics run would collapse.</p>
+    </details>
+  </details>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Troubleshooting"><span class="lesson-num">Lesson 6</span>Troubleshooting and Where to Go Next</h2>
+  <table>
+    <thead><tr><th>Symptom</th><th>Likely cause</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The library is not found</td><td><code>MBX_HOME</code> not set, or built without <code>--enable-shared</code></td><td>Look for <code>libmbx.so</code> (Linux) or <code>libmbx.dylib</code> (macOS) in <code>$MBX_HOME/lib</code></td></tr>
+      <tr><td>Error about Ewald and periodicity</td><td><code>alpha_ewald_*</code> does not match <code>atoms.pbc</code></td><td>0.0 for clusters, 0.6 for boxes; periodicity in all three directions or none</td></tr>
+      <tr><td>Absurdly high energy</td><td>Wrong atom order, or molecules cut by the periodic boundary</td><td>Order O, H, H; keep each molecule whole</td></tr>
+      <tr><td>Dipoles do not converge</td><td>Overlapping molecules or exploding dynamics</td><td>Inspect the last frame; relax the start; reduce the time step (12.2)</td></tr>
+      <tr><td>Very slow</td><td>One thread; box too large</td><td>Set <code>OMP_NUM_THREADS</code>; for big systems use LAMMPS with the MPI build</td></tr>
+    </tbody>
+  </table>
+  <h3>Beyond this page</h3>
+  <ul>
+    <li><strong>Quantum nuclei.</strong> MBX has a driver for i-PI, which runs path-integral MD with MB-pol (12.5).</li>
+    <li><strong>Ions and other molecules.</strong> The same plugin supports halide and alkali ions, CO₂, CH₄ and others. Only <code>monomer_names</code> changes, for example <code>["na+", "h2o", "h2o"]</code>.</li>
+    <li><strong>MB-pol(2023) and MB-pol(PIFS).</strong> At the time of writing these are in branches of a developer’s fork (<code>PhilipZhu/MBX</code>), not in the main release.</li>
+    <li><strong>Citing.</strong> The MBX README lists the papers to cite. For MB-pol: [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>, <a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>, <a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]; for MBX: [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>, <a class="citation-ref" href="#ref-7" title="Jump to reference 7">7</a>]; for ASE: [<a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>].</li>
+  </ul>
+</section>
+
+<section class="step">
+  <div class="takeaways">
+    <h2 data-toc="Key takeaways">📝 Key Takeaways</h2>
+    <ul>
+      <li>Build MBX with <code>--enable-shared</code>, set <code>MBX_HOME</code>, install <code>plugins/ase</code>.</li>
+      <li>Atom order O, H, H; Ewald 0.0 for clusters and 0.6 for periodic boxes.</li>
+      <li>Verify with one molecule (0.196946 eV), then with the dimer terms, then with NVE energy conservation.</li>
+      <li>The field <code>two_body</code> is only the polynomial, not the whole two-body energy.</li>
+    </ul>
+  </div>
+  <h3>References</h3>
+  <ol class="refs">
+    <li id="ref-1">[1] Paesani group, <em>MBX</em> source code, README and <code>plugins/ase</code> documentation (read December 2026, version 1.4.0). <a href="https://github.com/paesanilab/MBX" target="_blank" rel="noopener">https://github.com/paesanilab/MBX</a></li>
+    <li id="ref-2">[2] S. K. Reddy et al., “On the accuracy of the MB-pol many-body potential for water: interaction energies, vibrational frequencies, and classical thermodynamic and dynamical properties from clusters to liquid water and ice”, <em>J. Chem. Phys.</em> <strong>145</strong>, 194504 (2016). <a href="https://doi.org/10.1063/1.4967719" target="_blank" rel="noopener">doi:10.1063/1.4967719</a></li>
+    <li id="ref-3">[3] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
+    <li id="ref-4">[4] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
+    <li id="ref-5">[5] G. R. Medders, V. Babin, F. Paesani, “Development of a ‘first-principles’ water potential with flexible monomers. III. Liquid phase properties”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 2906 (2014). <a href="https://doi.org/10.1021/ct5004115" target="_blank" rel="noopener">doi:10.1021/ct5004115</a></li>
+    <li id="ref-6">[6] M. Riera et al., “MBX: a many-body energy and force calculator for data-driven many-body simulations”, <em>J. Chem. Phys.</em> <strong>159</strong>, 054802 (2023). <a href="https://doi.org/10.1063/5.0156036" target="_blank" rel="noopener">doi:10.1063/5.0156036</a></li>
+    <li id="ref-7">[7] S. Gupta et al., “MBX V1.2: accelerating data-driven many-body molecular dynamics simulations”, <em>J. Chem. Theory Comput.</em> <strong>21</strong>, 1838 (2025). <a href="https://doi.org/10.1021/acs.jctc.4c01333" target="_blank" rel="noopener">doi:10.1021/acs.jctc.4c01333</a></li>
+    <li id="ref-8">[8] A. Hjorth Larsen et al., “The atomic simulation environment—a Python library for working with atoms”, <em>J. Phys.: Condens. Matter</em> <strong>29</strong>, 273002 (2017). <a href="https://doi.org/10.1088/1361-648X/aa680e" target="_blank" rel="noopener">doi:10.1088/1361-648X/aa680e</a></li>
+  </ol>
+  <h3>What to study next</h3>
+  <p>This is the end of the MB-pol track. As a project, apply the analysis of <a href="12-water-properties.html">Module 11</a> to an MB-pol trajectory and compare the results with SPC/E.</p>
+</section>
+</article>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="assets/js/physics.js"></script>
+<script src="assets/js/core.js"></script>
+<script src="assets/js/mbpol.js"></script>
+<script>
+(function () {
+  "use strict";
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  MD.lab("#lab-json", {
+    title: "mbx.json generator",
+    intro: "<p>Choose your system; copy the result into a file named <code>mbx.json</code>.</p>",
+    controls: [
+      { type: "select", id: "sys", label: "System", value: "cluster", options: [{ value: "cluster", label: "isolated cluster (pbc = False)" }, { value: "box", label: "periodic box (pbc = True)" }] },
+      { type: "range", id: "L", label: "Shortest box length (Å), periodic only", min: 12, max: 40, step: 0.5, value: 19.5, fmt: (v) => v.toFixed(1) },
+      { type: "select", id: "dip", label: "Dipole solver", value: "cg", options: [{ value: "cg", label: "cg (conjugate gradient)" }, { value: "iter", label: "iter (plain iteration)" }, { value: "aspc", label: "aspc (predictor–corrector, MD only)" }] },
+      { type: "check", id: "p2", label: "Two-body polynomials on", value: true }, { type: "check", id: "p3", label: "Three-body polynomials on", value: true },
+    ],
+    cols: 1, panels: [{ id: "js", kind: "html" }, { id: "ro", kind: "readouts" }],
+    run(p, lab) {
+      const per = p.sys === "box", al = per ? "0.6" : "0.0", rc = per ? Math.min(9, Math.floor(p.L * 5) / 10) : 100;
+      const J = `{
+  "Note": "MB-pol water, ${per ? "periodic box" : "isolated cluster"}",
+  "MBX": {
+    "box": [],
+    "realspace_cutoff": ${rc.toFixed(1)},
+    "twobody_cutoff": 6.5,
+    "threebody_cutoff": 4.5,
+    "dipole_tolerance": 1e-8,
+    "dipole_max_it": 100,
+    "dipole_method": "${p.dip}",
+    "alpha_ewald_elec": ${al},
+    "grid_density_elec": 2.5,
+    "spline_order_elec": 6,
+    "alpha_ewald_disp": ${al},
+    "grid_density_disp": 2.5,
+    "spline_order_disp": 6,
+    "ignore_2b_poly": ${p.p2 ? "[]" : '[["h2o", "h2o"]]'},
+    "ignore_3b_poly": ${p.p3 ? "[]" : '[["h2o", "h2o", "h2o"]]'}
+  }
+}`;
+      lab.panel("js").innerHTML = `<pre class="json"><code>${esc(J)}</code></pre>`;
+      const model = p.p2 && p.p3 ? "full MB-pol" : !p.p2 && !p.p3 ? "V_phys and one-body only" : p.p2 ? "MB-pol without the three-body correction" : "MB-pol without the two-body correction (no repulsion!)";
+      const box = !per ? "not used" : p.L >= 18 ? "ok: half the box is at least 9 Å" : p.L >= 13 ? "small: real-space cutoff reduced to half the box; prefer 18 Å or more" : "too small: half the box is below the 6.5 Å two-body cutoff";
+      lab.readouts("ro", [{ k: "You get", v: model, cls: p.p2 && p.p3 ? "good" : "" }, { k: "Ewald", v: per ? "on (required for pbc)" : "off (required for a cluster)" }, { k: "Box size", v: box }]);
+    },
+    foot: "<p>Only change cutoffs, grid density or tolerance together with a convergence test: compute energy and forces of one frame with tighter settings and compare. Changing the two- and three-body cutoffs below 6.5 and 4.5 Å cuts the polynomials off abruptly and breaks energy conservation.</p>",
+  });
+})();
+</script>
+</body>
+</html>

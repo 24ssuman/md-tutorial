@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 12.2 — The Physics Part of MB-pol · MD Tutorial</title>
+<meta name="description" content="V_phys step by step: geometry-dependent charges, Thole damping, self-consistent induced dipoles and dispersion, with the real MB-pol parameters evaluated live.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("md-theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+  /* page-local */
+  .lab select { max-width: 100%; }
+  .lab .lab-stage > * { min-width: 0; }
+  ol.refs { font-size: 14.5px; color: var(--ink-2); list-style: none; padding-left: 0; }
+  ol.refs li { margin: 0.3rem 0; scroll-margin-top: 5rem; }
+  .lab pre.json { margin: 0; padding: 0.9rem 1rem; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body data-module="11b">
+<main id="main">
+<article class="content">
+
+<header class="hero step">
+  <div class="eyebrow">Module 12.2 · MB-pol track</div>
+  <h1>The Physics Part: $V_\text{phys}$</h1>
+  <p class="lede">Before anything is learned, MB-pol describes water with classical physics: smeared charges, induced dipoles and dispersion. This lesson builds that baseline piece by piece, with every parameter, until you could code it yourself. The panels run the real MB-pol parameters in your browser.</p>
+  <div class="meta-row">
+    <span class="chip"><b>Prerequisites</b> Module 3 (electrostatics), 12.1</span>
+    <span class="chip"><b>What you do</b> Damp a Coulomb interaction, trigger and cure the polarisation catastrophe, split the dimer energy</span>
+  </div>
+  <div class="objectives">
+    <h3>What you will learn</h3>
+    <ul>
+      <li>Which sites carry charges, polarisabilities and dispersion, and why the charges depend on the geometry.</li>
+      <li>Why point charges and point dipoles must be smeared (Thole damping).</li>
+      <li>How the induced dipoles of all molecules are found together, and why this gives many-body energies.</li>
+      <li>Where $V_\text{phys}$ is right, and exactly what it leaves for the polynomials.</li>
+    </ul>
+  </div>
+</header>
+
+<section class="lesson step">
+  <h2 data-toc="Sites and charges"><span class="lesson-num">Lesson 1</span>Sites and Charges</h2>
+  <p>The physics baseline is</p>
+  $$
+  V_\text{phys} = V_\text{disp} + V_\text{elec}, \qquad V_\text{elec} = \underbrace{V_{qq}}_{\text{permanent}} + \underbrace{V_\text{ind}}_{\text{polarisation}} .
+  $$
+  <p>Each water molecule carries four sites for this purpose: O, H1, H2, and a massless <strong>M site</strong> on the bisector, as in TIP4P (Module 10):</p>
+  $$
+  \mathbf r_M = (1-\gamma_M)\,\mathbf r_O + \frac{\gamma_M}{2}\left(\mathbf r_{H1} + \mathbf r_{H2}\right), \qquad \gamma_M = 0.426706882 .
+  $$
+  <table>
+    <thead><tr><th>Site</th><th>Charge</th><th>Polarisability (Å³)</th><th>Dispersion</th></tr></thead>
+    <tbody>
+      <tr><td>O</td><td>none (moved to M)</td><td>1.310</td><td>yes</td></tr>
+      <tr><td>H1, H2</td><td>positive, depends on geometry</td><td>0.294</td><td>yes</td></tr>
+      <tr><td>M</td><td>negative, depends on geometry</td><td>none</td><td>no</td></tr>
+    </tbody>
+  </table>
+  <p>Moving the negative charge from O to M gives a better molecular quadrupole moment [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>].</p>
+  <h3>Charges that follow the geometry</h3>
+  <p>SPC/E has fixed charges. In MB-pol the charges are functions of the two O–H lengths and the angle. They come from an accurate <em>ab initio</em> dipole-moment surface of the isolated molecule [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>], which provides atomic charges $q_1(\mathbf r), q_2(\mathbf r)$ on the hydrogens and $-(q_1+q_2)$ on the oxygen, such that $\sum_a q_a \mathbf r_a$ is the true dipole. Placing the negative charge on M would change the dipole, so the hydrogen charges are rescaled to keep it:</p>
+  $$
+  q_M = -\frac{q_1+q_2}{1-\gamma_M}, \qquad
+  q_{H1} = q_1 + \frac{\gamma_M/2}{1-\gamma_M}\,(q_1+q_2), \qquad (\text{same for } H2).
+  $$
+  <p>At the equilibrium geometry this gives $q_H = +0.577\,e$ and $q_M = -1.153\,e$, and a dipole of 1.87 D, close to the 1.85 D of an isolated molecule. Compare SPC/E with 2.35 D (Module 9): MB-pol starts from the <em>gas-phase</em> molecule, and any extra dipole in the liquid must come from polarisation.</p>
+  <div class="callout warn">
+    <div class="callout-title">Consequence for the forces</div>
+    <p>If charges depend on the coordinates, the force on an atom has an extra term, $-\sum_a \phi_a\,\partial q_a/\partial \mathbf r$, where $\phi_a$ is the electrostatic potential at site $a$. Forgetting it breaks energy conservation. MBX includes it.</p>
+  </div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Smearing: Thole damping"><span class="lesson-num">Lesson 2</span>Why Point Charges Must Be Smeared</h2>
+  <p>Real electrons form clouds. At hydrogen-bond distances the clouds touch, and point charges and point dipoles become too strong. The worst case is two polarisable points: each induces a dipole in the other, which grows the first, and so on. For two identical polarisabilities $\alpha$ at distance $r$, the polarisability along the axis is</p>
+  $$
+  \alpha_\parallel = \frac{2\alpha}{1 - 2\alpha/r^3},
+  $$
+  <p>which <strong>diverges</strong> at $r = (2\alpha)^{1/3}$, or $(4\alpha_a\alpha_b)^{1/6}$ for two different atoms. This is the <strong>polarisation catastrophe</strong>. For O and H with the values above it happens at 1.07 Å, which is longer than the O–H bond (0.96 Å). Undamped, MB-pol’s dipoles would explode inside a single molecule.</p>
+  <p>Thole’s remedy [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>] is to replace the points by smooth charge clouds. Each interaction tensor is multiplied by a screening function of the reduced distance</p>
+  $$
+  u = \frac{r_{ab}}{A_{ab}}, \qquad A_{ab} = (\alpha_a\alpha_b)^{1/6}.
+  $$
+  <p>The TTM4-F and MB-pol version uses clouds that fall off as $e^{-a u^4}$ [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>, <a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]:</p>
+  $$
+  \begin{aligned}
+  S_0(u) &= 1 - e^{-a u^4} + a^{1/4}\,u\,\Gamma\!\left(\tfrac34, a u^4\right) && \text{charge–charge}\\
+  S_1(u) &= 1 - e^{-a u^4} && \text{field of a charge}\\
+  S_2(u) &= S_1(u) - \tfrac{4a}{3}\,u^4 e^{-a u^4} && \text{dipole–dipole}
+  \end{aligned}
+  $$
+  <p>All tend to 1 at large $r$ (points again) and remove the divergence at small $r$. The dimensionless number $a$ sets the width: smaller $a$ means a wider cloud and stronger damping.</p>
+  <table>
+    <thead><tr><th>Interaction</th><th class="num">$a$</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td>charge–charge, charge–dipole (between molecules)</td><td class="num">0.4</td><td>inside a molecule these are excluded</td></tr>
+      <tr><td>dipole–dipole (between molecules)</td><td class="num">0.055</td><td>strong damping</td></tr>
+      <tr><td>dipole–dipole, O–H in the same molecule</td><td class="num">0.626</td><td>kept on purpose, see below</td></tr>
+      <tr><td>dipole–dipole, H–H in the same molecule</td><td class="num">0.055</td><td>was 0.626 in TTM4-F; changed because some distorted molecules became unstable [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]</td></tr>
+    </tbody>
+  </table>
+  <p>Dipoles inside one molecule do interact with each other. This makes the polarisability of the <em>molecule</em> depend on its geometry, as it should.</p>
+  <div id="lab-damp"></div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Induced dipoles"><span class="lesson-num">Lesson 3</span>Induced Dipoles: the Many-Body Engine</h2>
+  <p>Let $\boldsymbol\mu$ collect all induced dipoles of all molecules, $\mathbf E^q$ the (damped) field of all permanent charges of <em>other</em> molecules, and $\mathbf T$ the damped dipole–dipole tensor,</p>
+  $$
+  T_{ab}^{\alpha\beta} = S_2\,\frac{3 r^\alpha r^\beta}{r^5} - S_1\,\frac{\delta_{\alpha\beta}}{r^3}.
+  $$
+  <p>The energy of a given set of dipoles has three parts: the cost of creating them (a spring), their interaction with the charges, and with each other:</p>
+  $$
+  V(\boldsymbol\mu) = \underbrace{\tfrac12\sum_a \frac{\mu_a^2}{\alpha_a}}_{\text{spring}} - \underbrace{\sum_a \boldsymbol\mu_a\cdot\mathbf E^q_a}_{\text{charges}} - \underbrace{\tfrac12 \sum_{a\neq b}\boldsymbol\mu_a \mathbf T_{ab}\,\boldsymbol\mu_b}_{\text{other dipoles}} .
+  $$
+  <p>The electrons relax to the minimum. Setting $\partial V/\partial\boldsymbol\mu_a = 0$ gives</p>
+  $$
+  \boxed{\;\boldsymbol\mu_a = \alpha_a\Big(\mathbf E^q_a + \sum_{b\ne a}\mathbf T_{ab}\,\boldsymbol\mu_b\Big)\;}
+  \qquad\Longleftrightarrow\qquad (\boldsymbol\alpha^{-1} - \mathbf T)\,\boldsymbol\mu = \mathbf E^q .
+  $$
+  <p>Every dipole depends on every other: they must be found <strong>self-consistently</strong>. Inserting the solution back, half of the gain pays for the springs, and</p>
+  $$
+  V_\text{ind} = -\tfrac12 \sum_a \boldsymbol\mu_a\cdot\mathbf E^q_a .
+  $$
+  <p>Because $\boldsymbol\mu = (\boldsymbol\alpha^{-1}-\mathbf T)^{-1}\mathbf E^q$ involves the inverse of a matrix that spans the whole system, $V_\text{ind}$ cannot be written as a sum over pairs. This one line of algebra is the origin of all the long-range many-body energy in MB-pol.</p>
+  <details class="reveal">
+    <summary>Expand the inverse and see the body orders appear</summary>
+    <p>$(\boldsymbol\alpha^{-1}-\mathbf T)^{-1} = \boldsymbol\alpha + \boldsymbol\alpha\mathbf T\boldsymbol\alpha + \boldsymbol\alpha\mathbf T\boldsymbol\alpha\mathbf T\boldsymbol\alpha + \cdots$. The first term gives $-\tfrac12\sum_a\alpha_a |\mathbf E^q_a|^2$. The field at $a$ is a sum over the other molecules, so its square contains products of the fields of <em>two</em> different molecules acting on a third: a three-body energy already at lowest order. Each further power of $\mathbf T$ can bring in one more molecule. Simple iteration is this series summed term by term.</p>
+  </details>
+  <h3>Solving it in practice</h3>
+  <p>Inverting the matrix costs $\mathcal O(N^3)$, so codes iterate. MBX offers plain iteration (<code>iter</code>), conjugate gradient (<code>cg</code>) and an always-stable predictor–corrector (<code>aspc</code>) that reuses the dipoles of previous time steps [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>, <a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]. Long-range sums use particle-mesh Ewald (Supplement S3).</p>
+  <div id="lab-scf"></div>
+  <div class="quiz" data-answer="1">
+    <p class="q">An MD run stops with “dipoles have diverged”. Which cause fits the physics above best?</p>
+    <ol class="choices">
+      <li>Two atoms came much too close, so the dipole coupling became nearly singular.</li>
+      <li>The box is too large for the polarisation model.</li>
+      <li>The permanent charges are too small.</li>
+    </ol>
+    <div class="explain">The solution exists only while $\boldsymbol\alpha^{-1}-\mathbf T$ is positive definite. Very short contacts make $\mathbf T$ large. In practice, look for overlapping molecules, a wrong atom order, or a time step that is too long.</div>
+  </div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Dispersion"><span class="lesson-num">Lesson 4</span>Dispersion</h2>
+  <p>Dispersion comes from correlated fluctuations of the electrons. It is attractive, nearly pairwise, and not contained in the electrostatics. MB-pol sums it over all nine atom pairs of two molecules:</p>
+  $$
+  V_\text{disp}^{2B} = -\sum_{i\in A}\sum_{j\in B} f_6(\delta_{ij}r_{ij})\,\frac{C_{6,ij}}{r_{ij}^6}, \qquad
+  f_6(x) = 1 - e^{-x}\sum_{k=0}^{6}\frac{x^k}{k!}.
+  $$
+  <p>$f_6$ is the Tang–Toennies damping function [<a class="citation-ref" href="#ref-7" title="Jump to reference 7">7</a>]. The parameters are:</p>
+  <table>
+    <thead><tr><th>Pair</th><th class="num">$C_6$ (kcal/mol Å⁶)</th><th class="num">$\delta$ (Å⁻¹), MB-pol</th><th class="num">$\delta$ (Å⁻¹), MB-pol(PIFS)</th></tr></thead>
+    <tbody>
+      <tr><td>O–O</td><td class="num">237.32</td><td class="num">9.30</td><td class="num">3.65</td></tr>
+      <tr><td>O–H</td><td class="num">83.50</td><td class="num">9.78</td><td class="num">4.45</td></tr>
+      <tr><td>H–H</td><td class="num">20.09</td><td class="num">9.41</td><td class="num">5.70</td></tr>
+    </tbody>
+  </table>
+  <p>The $C_6$ values were fitted to a million rigid dimers 9–21 bohr (4.8–11 Å) apart, where only long-range physics survives. They were constrained to reproduce the known total $C_6$ of two water molecules [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]. The first paper also had $1/r^8$ terms; the final MB-pol dropped them [<a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>].</p>
+  <p><strong>Look at the $\delta$ column.</strong> With $\delta \approx 9$–$10$ Å⁻¹ the argument $\delta r$ is above 17 even at a 1.8 Å hydrogen bond, so $f_6 \approx 1$: the original MB-pol is practically <em>undamped</em>. The polynomial has to cancel the excess attraction at short range. That is harmless where there is training data and dangerous where there is none; it is one of the two problems that MB-pol(PIFS) fixes [<a class="citation-ref" href="#ref-9" title="Jump to reference 9">9</a>] (Module 12.3).</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Putting V_phys together"><span class="lesson-num">Lesson 5</span>Putting $V_\text{phys}$ Together</h2>
+  <p>Now all of it at once, for the MB-pol dimer with rigid molecules pulled apart along the O···O line. The physics is computed live; the MB-pol total (which includes the polynomial) is a stored reference curve.</p>
+  <div id="lab-phys"></div>
+  <p>What to read off:</p>
+  <ul>
+    <li><strong>Beyond about 4 Å the physics is the answer.</strong> At 4.1 Å the remainder is −0.03 kcal/mol out of −1.9. This is why the polynomial can be switched off between 4.5 and 6.5 Å.</li>
+    <li><strong>At the minimum it overbinds by 4 kcal/mol</strong>, because nothing in $V_\text{phys}$ represents Pauli repulsion.</li>
+    <li><strong>At short range it fails completely</strong>: at 2.4 Å the remainder is +31 kcal/mol, a repulsive wall that is missing.</li>
+  </ul>
+  <p>For three molecules the picture is kinder. In the cyclic trimer at O···O 2.8 Å, induction gives a three-body energy of −2.48 kcal/mol, and the total three-body energy is −2.26: only 0.22 kcal/mol is left to learn.</p>
+  <div class="callout key">
+    <div class="callout-title">What is handed over to the polynomials</div>
+    <p>Pauli repulsion (large, positive, two-body), charge penetration (the clouds see each other’s nuclei), charge transfer (electron density leaks along the hydrogen bond), and any error of the simple dispersion and polarisation formulas. MB-nrg does not separate these. It learns their sum [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>].</p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="q">You replace the electrostatics of MB-pol by a better model but keep the published polynomials. What happens?</p>
+    <ol class="choices">
+      <li>The total improves, because one term is now better.</li>
+      <li>The total gets worse at short range, because the polynomials were trained to correct the <em>old</em> physics.</li>
+      <li>Nothing: the terms are independent.</li>
+    </ol>
+    <div class="explain">$V_\text{ML}$ is fitted to $\varepsilon_\text{ref}-\varepsilon_\text{phys}$. Change the baseline and the remainder changes too, so all polynomials must be refitted. The MBX paper states this explicitly [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>].</div>
+  </div>
+  <details class="exercise">
+    <summary>Exercise — Code the dispersion yourself</summary>
+    <p>Write a NumPy function for $V_\text{disp}^{2B}$ and check it on two O atoms at 3.0 Å with the MB-pol parameters. By how much does replacing $\delta = 9.30$ by $3.65$ Å⁻¹ change the energy?</p>
+    <details class="reveal">
+      <summary>Solution</summary>
+      <pre><code class="language-python">import numpy as np
+from math import factorial
+
+def f6(x):
+    return 1 - np.exp(-x) * sum(x**k / factorial(k) for k in range(7))
+
+C6, r = 237.3212, 3.0
+for delta in (9.2955, 3.65):
+    print(delta, -f6(delta * r) * C6 / r**6)   # kcal/mol
+</code></pre>
+      <p>It prints −0.3255 and −0.2993 kcal/mol: about 8 % weaker at a typical O···O distance. Repeat for the O–H parameters at a short hydrogen-bond distance of 1.8 Å and you get −2.45 against −1.69 kcal/mol. The damping matters for the short O···H contacts.</p>
+    </details>
+  </details>
+</section>
+
+<section class="step">
+  <div class="takeaways">
+    <h2 data-toc="Key takeaways">📝 Key Takeaways</h2>
+    <ul>
+      <li>Charges sit on H, H and M and follow the molecular geometry; dipoles are induced on O, H and H.</li>
+      <li>Thole damping replaces points by clouds and prevents the polarisation catastrophe.</li>
+      <li>$(\boldsymbol\alpha^{-1}-\mathbf T)\boldsymbol\mu = \mathbf E^q$ couples all molecules: this is where many-body energy comes from.</li>
+      <li>$V_\text{phys}$ is accurate beyond about 4 Å, misses the repulsion at short range, and is already good for three-body energies.</li>
+    </ul>
+  </div>
+  <h3>References</h3>
+  <ol class="refs">
+    <li id="ref-1">[1] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
+    <li id="ref-2">[2] H. Partridge, D. W. Schwenke, “The determination of an accurate isotope dependent potential energy surface for water from extensive ab initio calculations and experimental data”, <em>J. Chem. Phys.</em> <strong>106</strong>, 4618 (1997). <a href="https://doi.org/10.1063/1.473987" target="_blank" rel="noopener">doi:10.1063/1.473987</a></li>
+    <li id="ref-3">[3] B. T. Thole, “Molecular polarizabilities calculated with a modified dipole interaction”, <em>Chem. Phys.</em> <strong>59</strong>, 341 (1981). <a href="https://doi.org/10.1016/0301-0104(81)85176-2" target="_blank" rel="noopener">doi:10.1016/0301-0104(81)85176-2</a></li>
+    <li id="ref-4">[4] C. J. Burnham, D. J. Anick, P. K. Mankoo, G. F. Reiter, “The vibrational proton potential in bulk liquid water and ice”, <em>J. Chem. Phys.</em> <strong>128</strong>, 154519 (2008) (TTM4-F). <a href="https://doi.org/10.1063/1.2895750" target="_blank" rel="noopener">doi:10.1063/1.2895750</a></li>
+    <li id="ref-5">[5] M. Riera et al., “MBX: a many-body energy and force calculator for data-driven many-body simulations”, <em>J. Chem. Phys.</em> <strong>159</strong>, 054802 (2023). <a href="https://doi.org/10.1063/5.0156036" target="_blank" rel="noopener">doi:10.1063/5.0156036</a></li>
+    <li id="ref-6">[6] Paesani group, <em>MBX</em> source code, README and <code>plugins/ase</code> documentation (read December 2026, version 1.4.0). <a href="https://github.com/paesanilab/MBX" target="_blank" rel="noopener">https://github.com/paesanilab/MBX</a></li>
+    <li id="ref-7">[7] K. T. Tang, J. P. Toennies, “An improved simple model for the van der Waals potential based on universal damping functions for the dispersion coefficients”, <em>J. Chem. Phys.</em> <strong>80</strong>, 3726 (1984). <a href="https://doi.org/10.1063/1.447150" target="_blank" rel="noopener">doi:10.1063/1.447150</a></li>
+    <li id="ref-8">[8] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
+    <li id="ref-9">[9] X. Zhu, F. Paesani, “Permutationally invariant Fourier series for accurate and robust data-driven many-body potentials”, <em>J. Chem. Theory Comput.</em> <strong>21</strong>, 6950 (2025). <a href="https://doi.org/10.1021/acs.jctc.5c00407" target="_blank" rel="noopener">doi:10.1021/acs.jctc.5c00407</a></li>
+  </ol>
+  <h3>What to study next</h3>
+  <p><a href="11c-mbnrg-pips.html">Module 12.3</a> builds the function that learns the remainder: permutationally invariant polynomials, and their Fourier-series successor.</p>
+</section>
+</article>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="assets/js/physics.js"></script>
+<script src="assets/js/core.js"></script>
+<script src="assets/js/mbpol.js"></script>
+<script>
+(function () {
+  "use strict";
+  const M = window.MBP, P = M.P, grid = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+
+  MD.lab("#lab-damp", {
+    title: "Thole screening functions",
+    intro: "<p>The factors that multiply the point-charge and point-dipole interactions, against the real distance between two atoms. The dashed line marks where two <em>undamped</em> polarisable atoms of this kind would diverge.</p>",
+    controls: [
+      { type: "select", id: "k", label: "Atom pair", value: "OH", options: [{ value: "OO", label: "O–O" }, { value: "OH", label: "O–H" }, { value: "HH", label: "H–H" }] },
+      { type: "range", id: "a", label: "Damping parameter a", min: 0.02, max: 1, step: 0.005, value: 0.4, fmt: (v) => v.toFixed(3) },
+    ],
+    cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
+    run(p, lab) {
+      const a1 = p.k[0] === "O" ? P.alphaO : P.alphaH, a2 = p.k[1] === "O" ? P.alphaO : P.alphaH, A = Math.pow(a1 * a2, 1 / 6), rc = Math.pow(4 * a1 * a2, 1 / 6), r = grid(0.05, 5, 160);
+      lab.plot("pl", [["S₀ (charge–charge)", M.S0], ["S₁ (charge–dipole)", M.S1], ["S₂ (dipole–dipole)", M.S2]].map(([name, f], i) => ({ x: r, y: r.map((x) => f(x / A, p.a)), name, color: "s" + (i + 1), mode: "lines" })), {
+        xaxis: { title: { text: "distance r (Å)" } }, yaxis: { title: { text: "screening factor (1 = point particles)" }, range: [0, 1.08] }, title: { text: `${p.k[0]}–${p.k[1]} pair, a = ${p.a.toFixed(3)}` }, margin: { t: 64 },
+        shapes: [{ type: "line", x0: rc, x1: rc, y0: 0, y1: 1.05, line: { color: "ink", dash: "dash", width: 1.3 } }], annotations: [{ x: rc, y: 1.04, text: "undamped divergence", showarrow: false, xanchor: "left", xshift: 5 }],
+      });
+      const u = 1.85 / A;
+      lab.readouts("ro", [{ k: "Length scale A", v: `${A.toFixed(3)} Å` }, { k: "Undamped dipoles diverge at", v: `${rc.toFixed(2)} Å` }, { k: "At r = 1.85 Å", v: `S₀ = ${M.S0(u, p.a).toFixed(3)}, S₁ = ${M.S1(u, p.a).toFixed(3)}, S₂ = ${M.S2(u, p.a).toFixed(3)}` }]);
+    },
+    foot: "<p><strong>What to try.</strong> With a = 0.4 the charge–charge factor of the O–H pair is practically 1 at a hydrogen-bond distance (1.85 Å): the permanent charges are hardly affected. Now set a = 0.055, the dipole–dipole value. The dipole interaction at the same distance is cut strongly. MB-pol keeps charges almost point-like and dipoles very soft.</p>",
+  });
+
+  MD.lab("#lab-scf", {
+    title: "Solving for the induced dipoles",
+    intro: "<p>The dipoles on all O and H atoms, solved iteratively, starting from $\\boldsymbol\\mu=\\alpha\\mathbf E^q$. The plot shows the largest remaining error against the exact (matrix) solution, on a logarithmic scale.</p>",
+    controls: [
+      { type: "select", id: "sys", label: "System", value: "di", options: [{ value: "di", label: "Water dimer" }, { value: "tri", label: "Cyclic trimer" }] },
+      { type: "range", id: "R", label: "O···O distance (Å)", min: 2, max: 5, step: 0.05, value: 2.9, fmt: (v) => v.toFixed(2) },
+      { type: "check", id: "th", label: "Thole damping on", value: true },
+    ],
+    cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
+    run(p, lab) {
+      const mols = p.sys === "di" ? M.dimerAt(p.R) : M.trimerAt(p.R), ms = [["plain iteration", { method: "jacobi" }], ["iteration with 60 % mixing", { method: "jacobi", mix: 0.6 }], ["conjugate gradient", { method: "cg" }]];
+      const rs = ms.map(([n, o]) => [n, M.iterate(mols, Object.assign({ thole: p.th, max: 40 }, o))]);
+      lab.plot("pl", rs.map(([name, r], i) => ({ x: r.trace.map((_, k) => k), y: r.trace.map((t) => Math.max(t.err, 1e-13)), name, color: "s" + (i + 1), mode: "lines+markers", marker: { size: 5 } })), {
+        xaxis: { title: { text: "iteration" } }, yaxis: { title: { text: "largest dipole error (e Å)" }, type: "log", exponentformat: "power" }, title: { text: p.th ? "Convergence of the dipoles" : "Without damping the iteration explodes" }, margin: { t: 64 },
+      });
+      const ex = rs[0][1].exact, mu = ex.mu, n = mols.length; let tot = [];
+      for (let m = 0; m < n; m++) { const v = [0, 0, 0]; for (let a = 0; a < 3; a++) for (let k = 0; k < 3; k++) v[k] += mu[9 * m + 3 * a + k]; tot.push(Math.hypot(...v) * 4.80320); }
+      const it = (r) => { const k = r.trace.findIndex((t) => t.err < 1e-4); return k < 0 ? "not reached" : `${k}`; };
+      lab.readouts("ro", [
+        { k: "Induced dipole per molecule", v: tot.map((x) => x.toFixed(2)).join(" / ") + " D" }, { k: "Induction energy", v: p.th ? `${ex.ind.toFixed(2)} kcal/mol` : `${ex.ind.toFixed(2)} (meaningless)` },
+        { k: "Iterations to reach 10⁻⁴ e Å", v: `plain ${it(rs[0][1])}, mixing ${it(rs[1][1])}, CG ${it(rs[2][1])}` },
+      ]);
+    },
+    foot: "<p><strong>What to try.</strong> (1) With damping on, every method converges and conjugate gradient needs the fewest steps. (2) Switch the damping off: plain iteration explodes at <em>every</em> distance, even 5 Å, because the O and H of one molecule are already closer than their critical distance of 1.07 Å. Conjugate gradient may still find a stationary point, but it is not a minimum and its energy means nothing. (3) Compare dimer and trimer: in the trimer each molecule sits in the field of two others and is polarised more.</p>",
+  });
+
+  const scan = M.DATA.dimer.scan;
+  MD.lab("#lab-phys", {
+    title: "The dimer energy, term by term (real MB-pol parameters)",
+    intro: "<p>Rigid molecules at the orientation of the MB-pol dimer minimum. Solid lines are computed live from the equations of this lesson. The thick “MB-pol total” line is the full MB-pol two-body energy, stored from our offline evaluation.</p>",
+    controls: [
+      { type: "check", id: "q", label: "Permanent electrostatics", value: true }, { type: "check", id: "i", label: "Induction", value: true }, { type: "check", id: "d", label: "Dispersion", value: true },
+      { type: "check", id: "th", label: "Thole damping (charges and dipoles)", value: true },
+      { type: "select", id: "dd", label: "Dispersion damping", value: "mbpol", options: [{ value: "mbpol", label: "MB-pol" }, { value: "pifs", label: "MB-pol(PIFS)" }, { value: "none", label: "none" }] },
+      { type: "check", id: "rem", label: "Show the remainder (what the polynomial must supply)", value: true },
+    ],
+    cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "html" }],
+    run(p, lab) {
+      const S = scan.filter((s) => s[0] >= 2.2 && s[0] <= 8), R = S.map((s) => s[0]);
+      const parts = R.map((r) => { const m = M.dimerAt(r), e = M.elec(m, { thole: p.th }); return { q: e.perm, i: e.ind, d: M.disp(m[0].w, m[1].w, p.dd) }; });
+      const ref = R.map((r, k) => { const m = M.dimerAt(r), e = M.elec(m); return e.perm + e.ind + M.disp(m[0].w, m[1].w, "mbpol") + S[k][1]; });
+      const phys = parts.map((e) => (p.q ? e.q : 0) + (p.i ? e.i : 0) + (p.d ? e.d : 0)), tr = [];
+      if (p.q) tr.push({ x: R, y: parts.map((e) => e.q), name: "permanent", color: "s1", line: { width: 1.5 } });
+      if (p.i) tr.push({ x: R, y: parts.map((e) => e.i), name: "induction", color: "s3", line: { width: 1.5 } });
+      if (p.d) tr.push({ x: R, y: parts.map((e) => e.d), name: "dispersion", color: "s4", line: { width: 1.5 } });
+      tr.push({ x: R, y: phys, name: "V_phys (sum)", color: "s2", line: { width: 3.2 } }, { x: R, y: ref, name: "MB-pol total", color: "ink", line: { width: 3.2 } });
+      if (p.rem) tr.push({ x: R, y: ref.map((e, k) => e - phys[k]), name: "remainder", color: "s5", line: { width: 2.2, dash: "dash" } });
+      lab.plot("pl", tr.map((t) => Object.assign({ mode: "lines" }, t)), { xaxis: { title: { text: "O···O distance (Å)" }, range: [2.2, 8] }, yaxis: { title: { text: "energy (kcal/mol)" }, range: [-16, 16], zeroline: true }, title: { text: "Two-body energy of the water dimer" }, margin: { t: 84 } });
+      const at = (r) => R.findIndex((x) => Math.abs(x - r) < 1e-6), f = (v) => (Math.abs(v) < 0.005 ? "0.00" : v.toFixed(2).replace("-", "−"));
+      lab.panel("ro").innerHTML = `<div class="table-wrap"><table><thead><tr><th class="num">O···O (Å)</th><th class="num">V_phys (selected terms)</th><th class="num">MB-pol total</th><th class="num">Remainder</th></tr></thead><tbody>${[2.4, 2.9, 4.1, 6].map((r) => { const k = at(r); return `<tr><td class="num">${r.toFixed(1)}</td><td class="num">${f(phys[k])}</td><td class="num">${f(ref[k])}</td><td class="num">${f(ref[k] - phys[k])}</td></tr>`; }).join("")}</tbody></table></div>`;
+    },
+    foot: "<p><strong>What to try.</strong> (1) Untick induction: for two molecules the effect is large only at short range. Its real importance is in clusters and liquids, where many molecules polarise each other. (2) Change the dispersion damping to “none”: almost no visible change, because MB-pol’s own damping does almost nothing here. With the PIFS damping the attraction at short range is weaker and the remainder smaller. (3) Turn Thole damping off: the induction energy becomes meaningless, because the undamped dipoles inside each molecule are already past the catastrophe.</p>",
+  });
+})();
+</script>
+</body>
+</html>

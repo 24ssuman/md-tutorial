@@ -41,6 +41,12 @@
 <h2 id="modules">Course modules</h2>
 <h3>🛠️ Core track</h3>
 <div class="module-grid" id="core-grid"></div>
+<h3>💧 Water track</h3>
+<p>Build a water model, survey the common ones, and measure liquid water against experiment.</p>
+<div class="module-grid" id="water-grid"></div>
+<h3>🧩 MB-pol track</h3>
+<p>How MB-nrg many-body models work, step by step: the key idea, the physics, the learned part, training, comparison with experiment, and running MB-pol with MBX and ASE. Best read after Module 10.</p>
+<div class="module-grid" id="mbpol-grid"></div>
 <h3>🔬 Supplements</h3>
 <div class="module-grid" id="supp-grid"></div>
 
@@ -76,6 +82,8 @@
       </a>`).join("");
   };
   fill("core-grid", "Core Modules");
+  fill("water-grid", "Water Track");
+  fill("mbpol-grid", "MB-pol Track");
   fill("supp-grid", "Supplements");
   document.getElementById("progress-chip").innerHTML = `<b>${Object.keys(done).length} / ${MD.MODULES.length}</b> modules completed`;
 

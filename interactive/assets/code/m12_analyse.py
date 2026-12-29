@@ -1,4 +1,4 @@
-"""Module 12 analysis: turn the NVE trajectory data of m12_production.py into properties of liquid SPC/E water."""
+"""Module 11 analysis: turn the NVE trajectory data of m12_production.py into properties of liquid SPC/E water."""
 import json, sys
 import numpy as np
 from ase import units

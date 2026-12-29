@@ -25,7 +25,7 @@
 
 <!-- ================================================================== -->
 <header class="hero step">
-  <div class="eyebrow">Module 9 · Core track</div>
+  <div class="eyebrow">Module 9 · Water track</div>
   <h1>Building a Water Model: Bonded Terms and SPC</h1>
   <p class="lede">So far every particle was a single atom. Water is a <em>molecule</em>: two O–H bonds and an H–O–H angle, plus charges that make it stick to its neighbours. This module adds the bonded terms of a force field, builds the classic SPC family of water models, and runs them with ASE.</p>
   <div class="meta-row">
@@ -54,7 +54,7 @@
   <h2 data-toc="From atoms to molecules"><span class="lesson-num">Lesson 1</span>From Atoms to Molecules</h2>
   <p>In Module 8 the whole force field was one pair potential, Lennard-Jones. A molecule needs more. The classic force-field energy splits into <em>bonded</em> terms, which hold a molecule together, and <em>non-bonded</em> terms, which act between molecules (and between distant parts of one large molecule):</p>
   $$
-  U = \underbrace{\sum_{\text{bonds}} \tfrac12 k_b (r - r_0)^2 + \sum_{\text{angles}} \tfrac12 k_\theta (\theta - \theta_0)^2 + \sum_{\text{dihedrals}} V_\phi}_{\text{bonded}} \;+\; \underbrace{\sum_{i<j} \left[ 4\epsilon_{ij}\Big(\tfrac{\sigma_{ij}^{12}}{r_{ij}^{12}} - \tfrac{\sigma_{ij}^6}{r_{ij}^6}\Big) + \frac{q_i q_j}{4\pi\varepsilon_0\, r_{ij}} \right]}_{\text{non-bonded}}
+  U = \underbrace{\sum_{\text{bonds}} \tfrac12 k_b (r - r_0)^2 + \sum_{\text{angles}} \tfrac12 k_\theta (\theta - \theta_0)^2 + \sum_{\text{dihedrals}} V_\phi}_{\text{bonded}} \;+\; \underbrace{\sum_{i&lt;j} \left[ 4\epsilon_{ij}\Big(\tfrac{\sigma_{ij}^{12}}{r_{ij}^{12}} - \tfrac{\sigma_{ij}^6}{r_{ij}^6}\Big) + \frac{q_i q_j}{4\pi\varepsilon_0\, r_{ij}} \right]}_{\text{non-bonded}}
   $$
   <table>
     <thead><tr><th>Term</th><th>Describes</th><th>Needed for water?</th></tr></thead>
@@ -169,10 +169,10 @@ mode 8:    3671.3 cm^-1</pre></details>
       <tr><td>Original reference</td><td>Berendsen et al. 1981 [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]</td><td>Berendsen, Grigera, Straatsma 1987 [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td><td>Wu, Tepper, Voth 2006 [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]</td></tr>
     </tbody>
   </table>
-  <p>Notice that the isolated water molecule has a dipole of only 1.85 D, while these models carry 2.2–2.35 D: an effective model has to work for water <em>in water</em>, where the neighbours polarise each molecule and the dipole is larger. SPC/E makes this explicit by raising the charges, at a price: the energy needed to polarise the molecule from 1.85 D to 2.35 D is not included in the simulation, so SPC/E’s computed potential energy is too negative, and the heat of vaporisation needs a correction (Module 12 does this calculation).</p>
+  <p>Notice that the isolated water molecule has a dipole of only 1.85 D, while these models carry 2.2–2.35 D: an effective model has to work for water <em>in water</em>, where the neighbours polarise each molecule and the dipole is larger. SPC/E makes this explicit by raising the charges, at a price: the energy needed to polarise the molecule from 1.85 D to 2.35 D is not included in the simulation, so SPC/E’s computed potential energy is too negative, and the heat of vaporisation needs a correction (Module 11 does this calculation).</p>
   <div class="callout deep">
     <div class="callout-title">💡 Deep dive: electrostatics in these codes</div>
-    <p>Both the Python calculator and the browser engine use a plain <strong>Ewald sum</strong> (Module 3) for the electrostatics: a real-space sum of $q_i q_j\,\mathrm{erfc}(\alpha r)/r$ out to a cutoff, plus a reciprocal-space sum, a self term $-\alpha/\sqrt\pi \sum q^2$, and the exclusion correction of Lesson 1. Production codes use the faster particle-mesh version (PME). The Lennard-Jones interaction on oxygen is truncated and shifted at the same cutoff; the long-range tail correction is added only when comparing with experiment (Module 12).</p>
+    <p>Both the Python calculator and the browser engine use a plain <strong>Ewald sum</strong> (Module 3) for the electrostatics: a real-space sum of $q_i q_j\,\mathrm{erfc}(\alpha r)/r$ out to a cutoff, plus a reciprocal-space sum, a self term $-\alpha/\sqrt\pi \sum q^2$, and the exclusion correction of Lesson 1. Production codes use the faster particle-mesh version (PME). The Lennard-Jones interaction on oxygen is truncated and shifted at the same cutoff; the long-range tail correction is added only when comparing with experiment (Module 11).</p>
   </div>
 </section>
 

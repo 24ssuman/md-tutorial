@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 12.4 — Training and Assembling MB-pol · MD Tutorial</title>
+<meta name="description" content="Reference calculations, training sets, weighted ridge regression, the complete MB-pol energy evaluation step by step, and the MB-pol versions of 2013-2025.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("md-theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+  /* page-local */
+  .lab select { max-width: 100%; }
+  .lab .lab-stage > * { min-width: 0; }
+  ol.refs { font-size: 14.5px; color: var(--ink-2); list-style: none; padding-left: 0; }
+  ol.refs li { margin: 0.3rem 0; scroll-margin-top: 5rem; }
+  .lab pre.json { margin: 0; padding: 0.9rem 1rem; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body data-module="11d">
+<main id="main">
+<article class="content">
+
+<header class="hero step">
+  <div class="eyebrow">Module 12.4 · MB-pol track</div>
+  <h1>Training and Assembling MB-pol</h1>
+  <p class="lede">You have the physics (12.2) and the function (12.3). Now the numbers: which quantum-chemistry calculations, on which configurations, fitted how. At the end you can follow a complete MB-pol energy evaluation from coordinates to energy.</p>
+  <div class="meta-row">
+    <span class="chip"><b>Prerequisites</b> 12.1–12.3</span>
+    <span class="chip"><b>What you do</b> Weight a fit, trade accuracy for robustness, walk through one energy call</span>
+  </div>
+  <div class="objectives">
+    <h3>What you will learn</h3>
+    <ul>
+      <li>What a two-body or three-body reference energy is and how it is calculated.</li>
+      <li>How the training configurations were chosen, and why that matters more than their number.</li>
+      <li>The loss function: energy weights, ridge regularisation, linear and nonlinear parameters.</li>
+      <li>The full algorithm, and how MB-pol(2023) and MB-pol(PIFS) differ from the original.</li>
+    </ul>
+  </div>
+</header>
+
+<section class="lesson step">
+  <h2 data-toc="Reference energies"><span class="lesson-num">Lesson 1</span>The Reference Energies</h2>
+  <p>The training targets are the many-body energies of 12.1, computed with <strong>CCSD(T)</strong>, coupled cluster with single, double and perturbative triple excitations. A two-body energy needs three calculations; a three-body energy needs seven:</p>
+  $$
+  \varepsilon^{2B} = E_{AB} - E_A - E_B, \qquad
+  \varepsilon^{3B} = E_{ABC} - E_{AB} - E_{AC} - E_{BC} + E_A + E_B + E_C .
+  $$
+  <p>These are small differences of large numbers, so two systematic errors must be controlled:</p>
+  <ul>
+    <li><strong>Basis-set superposition error.</strong> In the dimer calculation molecule A can borrow the basis functions of B, which makes the dimer look too stable. Cure: the <em>counterpoise</em> correction, all fragments are calculated in the basis of the whole cluster.</li>
+    <li><strong>Incomplete basis.</strong> Cure: calculate with two basis sets of increasing size $X$ and extrapolate, $V_X = V_\text{CBS} + A/X^3$ (CBS = complete basis set). “Mid-bond” functions placed between the molecules speed up convergence.</li>
+  </ul>
+  <table>
+    <thead><tr><th></th><th>Two-body</th><th>Three-body</th></tr></thead>
+    <tbody>
+      <tr><td>Method [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td><td>CCSD(T)/CBS from aug-cc-pVTZ and aug-cc-pVQZ, with mid-bond functions</td><td>CCSD(T)/aug-cc-pVTZ with mid-bond functions</td></tr>
+      <tr><td>Configurations</td><td>42,508 dimers</td><td>12,347 trimers</td></tr>
+      <tr><td>Calculations per point</td><td>3 clusters × 2 basis sets</td><td>7 clusters</td></tr>
+    </tbody>
+  </table>
+  <p>The three-body energy converges faster with the basis set, so one basis is enough. The long-range dispersion coefficients were fitted beforehand to a separate set of a million rigid dimers at 9–21 bohr (12.2).</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Choosing configurations"><span class="lesson-num">Lesson 2</span>Choosing the Configurations</h2>
+  <p>A dimer of flexible molecules has 12 internal degrees of freedom, a trimer 21. A regular grid is hopeless: 10 points per dimension would mean $10^{12}$ dimers. The training set must follow the regions that simulations visit. For the two-body term three sources were combined [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]:</p>
+  <ol>
+    <li>dimers from an earlier rigid-molecule potential (CC-pol), which cover all orientations;</li>
+    <li>dimers cut out of path-integral simulations of <em>liquid</em> water with a predecessor model (HBB2-pol), which cover realistic distortions, including the wide quantum fluctuations of hydrogen;</li>
+    <li>points around the known stationary points (minima and saddle points) of the dimer surface.</li>
+  </ol>
+  <p>The trimers were selected in a similar way, and near-duplicates were filtered out [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</p>
+  <div class="callout key">
+    <div class="callout-title">“Not fitted to the liquid” has a precise meaning</div>
+    <p>Configurations from a simulated liquid tell the fit <em>where</em> to be accurate. The energies at those configurations are gas-phase quantum chemistry on two or three molecules. No measured or simulated <em>property</em> of the liquid enters.</p>
+  </div>
+  <p>What is not in the set is as important as what is. The original set contains no dimers with an O–H bond stretched far towards a neighbour. That is where the hole of 12.3 lives.</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="The fit"><span class="lesson-num">Lesson 3</span>The Fit: Weighted Ridge Regression</h2>
+  <p>All coefficients follow from minimising [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>, <a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]</p>
+  $$
+  \chi^2 = \sum_{n\in\text{train}} w_n\left[V^\text{model}(n) - \varepsilon^\text{ref}(n)\right]^2 + \Gamma^2\sum_l c_l^2 .
+  $$
+  <h3>Weights: care about what is thermally accessible</h3>
+  $$
+  w_n = \left(\frac{\Delta E}{E_n - E_\text{min} + \Delta E}\right)^2
+  $$
+  <p>A configuration at the minimum has weight 1. One that lies $\Delta E$ higher has weight ¼. MB-pol uses $\Delta E = 25$ kcal/mol for dimers and 37.5 for trimers. High-energy points stay in the fit, so that the walls are there, but they do not spoil the accuracy near the minimum.</p>
+  <h3>Regularisation: keep the coefficients small</h3>
+  <p>The term $\Gamma^2\sum_l c_l^2$ (ridge regression) penalises large coefficients. Many of the 1153 monomials are nearly linearly dependent on the training set, so without it the fit would use huge, cancelling coefficients. MB-pol uses $\Gamma = 5\times10^{-4}$ (two-body) and $10^{-4}$ (three-body); MB-pol(PIFS) can afford $10^{-3}$ [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>].</p>
+  <h3>Two kinds of parameters</h3>
+  <ul>
+    <li><strong>Linear</strong> ($c_l$). For fixed $k$’s the minimum is the solution of a linear system. With $\mathbf A_{nl} = \eta_l(n)$, $\mathbf W = \text{diag}(w_n)$ and $\mathbf y$ = reference minus physics,
+    $$ (\mathbf A^T\mathbf W\mathbf A + \Gamma^2\mathbf 1)\,\mathbf c = \mathbf A^T\mathbf W\,\mathbf y . $$
+    In practice it is solved by singular-value decomposition.</li>
+    <li><strong>Nonlinear</strong> (the ranges $k$, offsets $d_0$, and the lone-pair positions $\gamma$): 16 for the two-body and 10 for the three-body term. They are found by a simplex search, an outer loop that solves the linear problem at every step.</li>
+  </ul>
+  <div id="lab-w"></div>
+  <h3>How good are the fits?</h3>
+  <table>
+    <thead><tr><th>RMS error against CCSD(T), kcal/mol</th><th class="num">MB-pol</th><th class="num">WHBB</th><th class="num">HBB2-pol</th><th class="num">iAMOEBA</th></tr></thead>
+    <tbody>
+      <tr><td>42,508 dimers, two-body [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]</td><td class="num">0.054</td><td class="num">–</td><td class="num">–</td><td class="num">–</td></tr>
+      <tr><td>12,347 trimers, three-body [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td><td class="num">0.028</td><td class="num">0.104</td><td class="num">0.158</td><td class="num">0.313</td></tr>
+    </tbody>
+  </table>
+  <p>The usual definition of “chemical accuracy” is 1 kcal/mol; these errors are 20 to 40 times smaller. A liquid needs that: each molecule takes part in many dimers and trimers, and errors add up. A test at the next order is not a fit at all: for 2674 tetramers, whose mean four-body energy is about 0.06 kcal/mol, the pure induction of MB-pol deviates by 0.03 kcal/mol [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</p>
+  <div class="quiz" data-answer="1">
+    <p class="q">You refit the two-body polynomial with $\Gamma$ ten times larger. What do you expect?</p>
+    <ol class="choices">
+      <li>Slightly larger training error, smaller coefficients, more robust behaviour outside the training set.</li>
+      <li>Smaller training error and larger coefficients.</li>
+      <li>No change, because $\Gamma$ only affects the nonlinear parameters.</li>
+    </ol>
+    <div class="explain">Regularisation trades training accuracy for small coefficients. With PIFS the price is lower, which is why it was introduced.</div>
+  </div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="One energy evaluation"><span class="lesson-num">Lesson 4</span>One Complete Energy Evaluation</h2>
+  <p>Here is what a code such as MBX does at every MD step for $N$ water molecules. In parentheses: the module where it was explained.</p>
+  <ol>
+    <li><strong>One-body.</strong> For each molecule evaluate the Partridge–Schwenke surface $V^{1B}(r_1,r_2,\theta)$ [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>], a high-order expansion in the two bond lengths and the angle, refined to spectroscopic accuracy.</li>
+    <li><strong>Sites.</strong> Place M, compute the geometry-dependent charges and their derivatives (12.2).</li>
+    <li><strong>Two-body polynomial.</strong> Find all pairs with $R_{OO}<6.5$ Å. For each: lone-pair sites, 31 variables, 1153 monomials, times switch (12.3).</li>
+    <li><strong>Three-body polynomial.</strong> Find all trimers with at least two O–O distances below 4.5 Å. For each: 36 variables, 1163 monomials, times switch (12.3).</li>
+    <li><strong>Dispersion.</strong> Sum over all intermolecular atom pairs; beyond the real-space cutoff by particle-mesh Ewald (12.2).</li>
+    <li><strong>Electrostatics.</strong> Permanent charges, then the self-consistent dipoles, both with Thole damping and particle-mesh Ewald (12.2).</li>
+    <li><strong>Add up</strong>, and do the same for the analytic gradients of every term.</li>
+  </ol>
+  $$
+  V_N = \sum_i V^{1B}_i + \sum_{i&lt;j}\big[s_2V^{2B}_\text{PIP} + V_\text{disp}\big]_{ij} + \sum_{i&lt;j&lt;k}\big[s_3V^{3B}_\text{PIP}\big]_{ijk} + V_{qq} + V_\text{ind}
+  $$
+  <h3>The same thing as code</h3>
+  <div class="code-static"><pre><code class="language-python">def mbpol_energy(waters):                      # structure only: every function is one lesson of this module
+    E = sum(partridge_schwenke(w) for w in waters)                                  # 1-body
+    for a, b in pairs(waters):
+        E += dispersion(a, b)                                                       # 2-body physics
+        if R_OO(a, b) &lt; 6.5:
+            xi = two_body_variables(a, b)                                           # 31 variables
+            E += s2(R_OO(a, b)) * np.dot(c2, symmetrised_monomials_2b(xi))          # 1153 terms
+    for a, b, c in close_trimers(waters, 4.5):
+        xi = three_body_variables(a, b, c)                                          # 36 variables
+        E += s3(a, b, c) * np.dot(c3, symmetrised_monomials_3b(xi))                 # 1163 terms
+    q = charges_from_dipole_surface(waters)
+    E += permanent_electrostatics(waters, q)                                        # smeared charges
+    mu = solve_induced_dipoles(waters, q)                                           # all molecules at once
+    E += -0.5 * np.sum(mu * field_of_charges(waters, q))                            # N-body induction
+    return E
+</code></pre></div>
+  <p>MB-pol costs much more than SPC/E: polynomials with over a thousand terms for every close pair and trimer, plus the iterative dipoles. It is still vastly cheaper than coupled cluster on the liquid, which cannot be done at all.</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="The MB-pol family"><span class="lesson-num">Lesson 5</span>The MB-pol Family, 2013–2025</h2>
+  <table>
+    <thead><tr><th></th><th>MB-pol [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</th><th>MB-pol(2023) [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>, <a class="citation-ref" href="#ref-7" title="Jump to reference 7">7</a>]</th><th>MB-pol(PIFS) [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>]</th></tr></thead>
+    <tbody>
+      <tr><td>Basis</td><td>PIP</td><td>PIP</td><td>PIFS</td></tr>
+      <tr><td>Two-body terms</td><td>1153</td><td>1153, 2175 or 3828 (degree 4, 5, 6)</td><td>3789</td></tr>
+      <tr><td>Three-body terms</td><td>1163</td><td>1163, 1804 or 2207</td><td>1419</td></tr>
+      <tr><td>Explicit four-body</td><td>none</td><td>none or 266</td><td>none</td></tr>
+      <tr><td>Dimers</td><td>42,508</td><td>71,892</td><td>70,997</td></tr>
+      <tr><td>Trimers</td><td>12,347</td><td>45,332</td><td>45,332</td></tr>
+      <tr><td>Tetramers</td><td>–</td><td>3,692</td><td>–</td></tr>
+      <tr><td>Two-body baseline</td><td>electrostatics + (nearly undamped) dispersion</td><td>same</td><td>damped dispersion + Born–Mayer repulsion</td></tr>
+      <tr><td>What it buys</td><td>first model of its kind</td><td>higher accuracy, explicit four-body</td><td>stability at extreme pressure and temperature</td></tr>
+    </tbody>
+  </table>
+  <p>Note what does <em>not</em> change: the recipe. “If a term is wrong, improve that term” is the main practical advantage of the many-body form. The numbers in 12.5 come from the original MB-pol unless stated otherwise.</p>
+  <h3>Other molecules: MB-Fit</h3>
+  <p>The workflow of this lesson is automated in <strong>MB-Fit</strong> [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]: generate configurations, run the quantum chemistry, fit, and export code for MBX. For a new molecule the one-body term is also a PIP, and charges, polarisabilities and $C_6$ coefficients are computed for the isolated molecule.</p>
+  <details class="exercise">
+    <summary>Exercise — Count the coefficients per data point</summary>
+    <p>Compute the ratio of training configurations to linear coefficients for the two- and three-body terms of MB-pol and of the largest MB-pol(2023) variant. Why is a ratio above 1 not by itself a guarantee against overfitting?</p>
+    <details class="reveal">
+      <summary>One possible answer</summary>
+      <p>MB-pol: 42,508/1153 ≈ 37 and 12,347/1163 ≈ 11. MB-pol(2023), largest: 71,892/3828 ≈ 19 and 45,332/2207 ≈ 21. The ratio says nothing about coverage. If the configurations are clustered, some combinations of monomials are not constrained at all, however many points there are. Regularisation controls these directions, and tests on independent configurations reveal them.</p>
+    </details>
+  </details>
+</section>
+
+<section class="step">
+  <div class="takeaways">
+    <h2 data-toc="Key takeaways">📝 Key Takeaways</h2>
+    <ul>
+      <li>Targets: counterpoise-corrected CCSD(T) two- and three-body energies, minus the physics baseline.</li>
+      <li>Configurations follow the regions that simulations visit; energies never come from the liquid.</li>
+      <li>Fit: energy-weighted ridge regression for the linear coefficients, simplex search for about 26 nonlinear ones.</li>
+      <li>RMS errors: 0.054 kcal/mol per dimer and 0.028 kcal/mol per trimer.</li>
+      <li>MB-pol(2023) enlarges the polynomials and data; MB-pol(PIFS) changes basis and baseline.</li>
+    </ul>
+  </div>
+  <h3>References</h3>
+  <ol class="refs">
+    <li id="ref-1">[1] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
+    <li id="ref-2">[2] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
+    <li id="ref-3">[3] E. F. Bull-Vulpe, M. Riera, A. W. Götz, F. Paesani, “MB-Fit: software infrastructure for data-driven many-body potential energy functions”, <em>J. Chem. Phys.</em> <strong>155</strong>, 124801 (2021). <a href="https://doi.org/10.1063/5.0063198" target="_blank" rel="noopener">doi:10.1063/5.0063198</a></li>
+    <li id="ref-4">[4] X. Zhu, F. Paesani, “Permutationally invariant Fourier series for accurate and robust data-driven many-body potentials”, <em>J. Chem. Theory Comput.</em> <strong>21</strong>, 6950 (2025). <a href="https://doi.org/10.1021/acs.jctc.5c00407" target="_blank" rel="noopener">doi:10.1021/acs.jctc.5c00407</a></li>
+    <li id="ref-5">[5] H. Partridge, D. W. Schwenke, “The determination of an accurate isotope dependent potential energy surface for water from extensive ab initio calculations and experimental data”, <em>J. Chem. Phys.</em> <strong>106</strong>, 4618 (1997). <a href="https://doi.org/10.1063/1.473987" target="_blank" rel="noopener">doi:10.1063/1.473987</a></li>
+    <li id="ref-6">[6] X. Zhu, M. Riera, E. F. Bull-Vulpe, F. Paesani, “MB-pol(2023): sub-chemical accuracy for water simulations from the gas to the liquid phase”, <em>J. Chem. Theory Comput.</em> <strong>19</strong>, 3551 (2023). <a href="https://doi.org/10.1021/acs.jctc.3c00326" target="_blank" rel="noopener">doi:10.1021/acs.jctc.3c00326</a></li>
+    <li id="ref-7">[7] E. Palos et al., “Current status of the MB-pol data-driven many-body potential for predictive simulations of water across different phases”, <em>J. Chem. Theory Comput.</em> <strong>20</strong>, 9269 (2024). <a href="https://doi.org/10.1021/acs.jctc.4c01005" target="_blank" rel="noopener">doi:10.1021/acs.jctc.4c01005</a></li>
+  </ol>
+  <h3>What to study next</h3>
+  <p><a href="11e-mbpol-experiment.html">Module 12.5</a> asks the decisive question: does a model trained on two and three molecules reproduce real water?</p>
+</section>
+</article>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="assets/js/physics.js"></script>
+<script src="assets/js/core.js"></script>
+<script src="assets/js/mbpol.js"></script>
+<script>
+(function () {
+  "use strict";
+  const M = window.MBP, SC = M.DATA.dimer.scan.filter((s) => s[0] >= 1.8 && s[0] <= 6.5).map((s) => { const m = M.dimerAt(s[0]), e = M.elec(m); return { R: s[0], y: s[1], E: e.perm + e.ind + M.disp(m[0].w, m[1].w, "mbpol") + s[1] }; });
+  const E0 = Math.min(...SC.map((s) => s.E));
+  function fit(p, weighted) {
+    const n = p.deg, k = 1.2, X = SC.map((s) => Array.from({ length: n }, (_, i) => Math.exp(-k * (i + 1) * (s.R - 2)) * M.s2(s.R))), A = Array.from({ length: n }, () => new Array(n).fill(0)), b = new Array(n).fill(0), G = 10 ** p.g;
+    SC.forEach((s, i) => { const w = weighted ? (p.dE / (s.E - E0 + p.dE)) ** 2 : 1; for (let j = 0; j < n; j++) { b[j] += w * X[i][j] * s.y; for (let l = 0; l < n; l++) A[j][l] += w * X[i][j] * X[i][l]; } });
+    for (let j = 0; j < n; j++) A[j][j] += G * G;
+    const c = M.solve(A, b), r = X.map((x, i) => x.reduce((q, v, j) => q + v * c[j], 0) - SC[i].y), f = (t) => { const v = r.filter((_, i) => t(SC[i].E - E0)); return Math.sqrt(v.reduce((q, x) => q + x * x, 0) / v.length); };
+    return { r, low: f((e) => e < 5), high: f((e) => e >= 25) };
+  }
+  MD.lab("#lab-w", {
+    title: "What the energy weights do",
+    intro: "<p>A one-dimensional version of the two-body fit: the real MB-pol remainder along the dimer O···O line (1.8–6.5 Å), fitted with a few functions $e^{-lkR}$. Compare the residuals of a weighted fit with those of an unweighted one. Horizontal axis: energy of the configuration above the minimum.</p>",
+    controls: [
+      { type: "range", id: "dE", label: "ΔE in the weights (kcal/mol)", min: 1, max: 100, step: 1, value: 25 },
+      { type: "range", id: "deg", label: "Number of functions", min: 2, max: 6, step: 1, value: 3 },
+      { type: "range", id: "g", label: "Regularisation Γ", min: -5, max: 1, step: 0.5, value: -3, fmt: (v) => `10^${v}` },
+    ],
+    cols: 2, panels: [{ id: "w", kind: "plot" }, { id: "r", kind: "plot" }, { id: "ro", kind: "readouts", span: true }],
+    run(p, lab) {
+      const a = fit(p, true), b = fit(p, false), e = Array.from({ length: 80 }, (_, i) => i * 1.6), x = SC.map((s) => Math.max(s.E - E0, 0.01));
+      lab.plot("w", [{ x: e, y: e.map((v) => (p.dE / (v + p.dE)) ** 2), name: "weight", color: "s1", mode: "lines", line: { width: 3 } }], { xaxis: { title: { text: "E − E_min (kcal/mol)" } }, yaxis: { title: { text: "weight w" }, range: [0, 1.05] }, title: { text: "Weight function" }, showlegend: false });
+      lab.plot("r", [{ x, y: a.r, name: "weighted", color: "s1", mode: "lines+markers", marker: { size: 5 } }, { x, y: b.r, name: "unweighted", color: "s2", mode: "lines+markers", marker: { size: 5 } }], { xaxis: { title: { text: "E − E_min (kcal/mol)" }, type: "log", range: [-1.5, 2.2] }, yaxis: { title: { text: "fit − target (kcal/mol)" }, zeroline: true }, title: { text: "Residuals" }, margin: { t: 64 } });
+      lab.readouts("ro", [{ k: "RMS error within 5 kcal/mol of the minimum", v: `weighted ${a.low.toFixed(3)}, unweighted ${b.low.toFixed(3)}` }, { k: "RMS error above 25 kcal/mol", v: `weighted ${a.high.toFixed(2)}, unweighted ${b.high.toFixed(2)}` }]);
+    },
+    foot: "<p><strong>What to try.</strong> Reduce ΔE to a few kcal/mol: the region near the minimum gets better and the wall gets worse. Raise it to 100 and the two fits approach each other. Then add functions: with enough flexibility both ends can be described and the weights matter less. The real fit has 1153 functions, but also 12 dimensions to cover.</p>",
+  });
+})();
+</script>
+</body>
+</html>

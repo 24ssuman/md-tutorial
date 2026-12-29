@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MD Tutorial: browser water engine (Modules 9 and 12).
+   MD Tutorial: browser water engine (Modules 9 and 11).
    Three-site water (SPC, SPC/E rigid; SPC/Fw flexible) in a periodic cubic box.
 
    Units: length Å, mass amu, energy kJ/mol, charge e. The derived time unit is

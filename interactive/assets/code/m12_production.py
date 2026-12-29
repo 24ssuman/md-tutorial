@@ -1,4 +1,4 @@
-"""Module 12: properties of liquid SPC/E water with ASE (125 molecules, Ewald, 300 K).
+"""Module 11: properties of liquid SPC/E water with ASE (125 molecules, Ewald, 300 K).
 
 Protocol: minimise -> Langevin equilibration -> NVE production; everything below is computed from the NVE run.
 """

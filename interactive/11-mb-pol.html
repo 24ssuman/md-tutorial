@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Module 11 — MB-pol: Many-Body Water · MD Tutorial</title>
-<meta name="description" content="The many-body expansion, the MB-pol potential energy function built from coupled-cluster data, and how it reproduces water from clusters to the liquid, with classical and quantum nuclei.">
+<title>Module 12.1 — MB-nrg: the Key Idea · MD Tutorial</title>
+<meta name="description" content="The many-body expansion, why pair potentials fail for water, and the MB-nrg recipe behind MB-pol: physics for the long range, machine learning for the short-range remainder.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -15,211 +15,207 @@
   .lab .lab-stage > * { min-width: 0; }
   ol.refs { font-size: 14.5px; color: var(--ink-2); list-style: none; padding-left: 0; }
   ol.refs li { margin: 0.3rem 0; scroll-margin-top: 5rem; }
+  .lab pre.json { margin: 0; padding: 0.9rem 1rem; overflow-x: auto; font-size: 13px; line-height: 1.5; }
 </style>
 </head>
 <body data-module="11">
 <main id="main">
 <article class="content">
 
-<!-- ================================================================== -->
 <header class="hero step">
-  <div class="eyebrow">Module 11 · Core track</div>
-  <h1>MB-pol: Water from Many-Body Quantum Chemistry</h1>
-  <p class="lede">Module 10 ended with a puzzle: fitting a few parameters to bulk water gives a model that is good at what it was fitted to and fragile elsewhere. MB-pol takes the opposite route. It is built from accurate quantum-chemistry calculations on small clusters (monomers, dimers, trimers) and then used, with no further adjustment to liquid water, to predict clusters, the liquid, the vapour-liquid critical point and ice.</p>
+  <div class="eyebrow">Module 12.1 · MB-pol track</div>
+  <h1>MB-nrg Models: the Key Idea</h1>
+  <p class="lede">Module 10 ended with a puzzle: a few parameters fitted to bulk water give a model that is good at what it was fitted to and fragile elsewhere. MB-nrg (“many-body energy”) models take the opposite route. They are assembled from accurate quantum chemistry on one, two and three molecules, and then predict clusters, the liquid and ice. <strong>MB-pol</strong> is the MB-nrg model of water, and the next six lessons take it apart.</p>
   <div class="meta-row">
     <span class="chip"><b>Prerequisites</b> Modules 3, 9 and 10</span>
-    <span class="chip"><b>What you do</b> Decompose cluster energies into 2-, 3- and 4-body terms; compare classical and quantum-nuclei results</span>
-    <span class="chip" title="Roughly 30 min reading, 15 min playing with the demos and quizzes, 10 min on the exercise"><b>Expected time to finish</b> About 55 minutes</span>
+    <span class="chip"><b>What you do</b> Decompose cluster energies by body order; see what physics alone gets right</span>
   </div>
-
   <div class="objectives">
     <h3>What you will learn</h3>
     <ul>
-      <li>What the many-body expansion of the energy is, and why pair potentials cannot capture water.</li>
-      <li>How MB-pol is assembled: a one-body monomer surface, two- and three-body polynomial fits to coupled-cluster data, and long-range electrostatics, dispersion and induction.</li>
-      <li>How many parameters it has, what it is fitted to, and (importantly) what it is <em>not</em> fitted to.</li>
-      <li>What it reproduces from the dimer to the liquid, why classical nuclei are not enough, and what it cannot do.</li>
+      <li>What the many-body expansion is, and how much of the energy of water each order carries.</li>
+      <li>Why no pair potential can be right for both two molecules and many molecules.</li>
+      <li>The one-line MB-nrg recipe: <em>physics-based baseline + machine-learned short-range remainder</em>.</li>
+      <li>Which piece of MB-pol handles which piece of the physics.</li>
     </ul>
   </div>
   <div class="callout tip">
-    <div class="callout-title">How to use this page</div>
-    <p>We do <strong>not</strong> run MB-pol here: it needs the MBX software library and is far more expensive than the force fields of Module 9. The first lab below uses a small, deliberately simple polarisable model of our own to show <em>why</em> a many-body expansion is needed, and is not MB-pol. All the MB-pol numbers on this page (parameter counts, training sets, liquid properties, the critical point) are taken from the papers listed in the references; the second lab plots them. Press <kbd>P</kbd> for presentation mode.</p>
+    <div class="callout-title">Map of Module 12</div>
+    <p><strong>12.1</strong> the key idea → <a href="11b-mbnrg-physics.html"><strong>12.2</strong></a> the physics part, $V_\text{phys}$ → <a href="11c-mbnrg-pips.html"><strong>12.3</strong></a> the machine-learned part, PIPs and PIFS → <a href="11d-mbnrg-fitting.html"><strong>12.4</strong></a> training and assembling MB-pol → <a href="11e-mbpol-experiment.html"><strong>12.5</strong></a> MB-pol against experiment → <a href="11f-mbx-ase.html"><strong>12.6</strong></a> running it with MBX and ASE.</p>
   </div>
 </header>
 
-<!-- ================================================================== -->
 <section class="lesson step">
   <h2 data-toc="The many-body expansion"><span class="lesson-num">Lesson 1</span>The Many-Body Expansion</h2>
-  <p>Every force field you have used so far is a sum over pairs (plus bonded terms). A pair potential assumes that the energy of three molecules is the sum of the three pair energies. For water that is not true: the electric field of molecule A polarises molecule B, which changes the field that molecule C feels. The right way to ask how far this goes is the <strong>many-body expansion</strong> (MBE). For $N$ molecules,</p>
+  <p>Every force field you have used so far is a sum over pairs (plus bonded terms). It assumes that the energy of three molecules is the sum of three pair energies. For water this is false: the field of molecule A polarises B, which changes the field that C feels. The <strong>many-body expansion</strong> (MBE) measures how far this goes. For $N$ molecules (“monomers”),</p>
   $$
-  E_N = \sum_i E_{1}(i) + \sum_{i<j} \Delta E_{2}(i,j) + \sum_{i<j<k} \Delta E_{3}(i,j,k) + \sum_{i<j<k<l} \Delta E_{4}(i,j,k,l) + \cdots
+  E_N(1,\dots,N) = \sum_i \varepsilon^{1B}(i) + \sum_{i&lt;j} \varepsilon^{2B}(i,j) + \sum_{i&lt;j&lt;k} \varepsilon^{3B}(i,j,k) + \cdots + \varepsilon^{NB}(1,\dots,N)
   $$
-  <p>where the terms are defined recursively by subtracting everything of lower order:</p>
+  <p>Each term is what is left after everything of lower order has been subtracted:</p>
   $$
-  \Delta E_2(i,j) = E(i,j) - E(i) - E(j), \qquad
-  \Delta E_3(i,j,k) = E(i,j,k) - \Delta E_2(i,j) - \Delta E_2(j,k) - \Delta E_2(i,k) - E(i) - E(j) - E(k).
+  \begin{aligned}
+  \varepsilon^{1B}(i) &= E(i) - E_\text{eq}(i) \\
+  \varepsilon^{2B}(i,j) &= E(i,j) - \varepsilon^{1B}(i) - \varepsilon^{1B}(j) \\
+  \varepsilon^{3B}(i,j,k) &= E(i,j,k) - \sum_{\text{pairs}} \varepsilon^{2B} - \sum_{\text{monomers}} \varepsilon^{1B}
+  \end{aligned}
   $$
-  <p>Here $E(i,j,k)$ is the energy of those three molecules <em>alone</em>, computed with a quantum-chemistry method; $\Delta E_3$ is the part of it that cannot be explained by pairs. The expansion is exact if carried to order $N$, and its value is that, for water, it converges quickly: in hydrogen-bonded water the two-body term provides roughly 70–75 % of the binding energy, the three-body term roughly 20–25 %, and everything beyond that a few per cent at most, mostly long-range induction [<a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>]. The three-body term is not a small correction: in the water hexamer, for instance, a pairwise model cannot get the energy ordering of the compact three-dimensional cage and prism isomers against the flat ring, whereas including three-body interactions can [<a class="citation-ref" href="#ref-9" title="Jump to reference 9">9</a>].</p>
-  <p>This suggests a strategy. Compute the one-, two- and three-body terms accurately with a quantum-chemistry method, fit each to a function that can be evaluated cheaply, treat the (small) four-body and higher terms through a physical model of the long-range <em>induction</em> that causes most of them, and add them up. That is what MB-pol does.</p>
-
+  <ul>
+    <li><strong>1-body</strong>: the cost of distorting a molecule away from its equilibrium geometry.</li>
+    <li><strong>2-body</strong>: how two molecules interact when nobody else is around.</li>
+    <li><strong>3-body</strong>: how much the presence of a third molecule changes that.</li>
+  </ul>
+  <p>The expansion is <em>exact</em>. It becomes <em>useful</em> only when it converges fast, so that three- or four-body terms are enough. That is the case when the electrons stay localised on their molecules, i.e. for systems with a large electronic band gap such as water [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]. For a metal it would fail.</p>
   <div id="lab-mbe"></div>
-
   <div class="quiz" data-answer="2">
-    <p class="q">In the lab above, switching the polarisability off leaves the Lennard-Jones and permanent-charge interactions. Why are the three-body and higher terms then exactly zero?</p>
+    <p class="q">In the lab, switching the polarisability off leaves Lennard-Jones and permanent charges. Why are the three-body and higher terms then exactly zero?</p>
     <ol class="choices">
-      <li>Because the program only computes pairs when polarisability is off.</li>
-      <li>Because a sum of pair interactions is, by definition, pairwise additive: the energy of any group of molecules is the sum of its pair energies, so $\Delta E_{n\ge3} = 0$.</li>
-      <li>Because three-body interactions only exist in clusters with fewer than five molecules.</li>
+      <li>The program only computes pairs when polarisability is off.</li>
+      <li>A sum of pair interactions is pairwise additive by definition, so subtracting all pair terms leaves nothing.</li>
+      <li>Three-body interactions only exist in clusters with fewer than five molecules.</li>
     </ol>
-    <div class="explain">The inclusion–exclusion procedure computes the full energy of every subset. If the energy of a set is just the sum over its pairs, subtracting all the pair terms leaves nothing. Permanent charges and Lennard-Jones are pair interactions. Induction is not: the dipole induced on molecule $i$ depends on the induced dipoles of all the others, so it couples every molecule to every other and generates three-body and higher terms.</div>
+    <div class="explain">Permanent charges and Lennard-Jones are pair interactions. Induction is not: the dipole induced on one molecule depends on the dipoles induced on all the others, so it generates terms of every order.</div>
   </div>
 </section>
 
-<!-- ================================================================== -->
 <section class="lesson step">
-  <h2 data-toc="Anatomy of MB-pol"><span class="lesson-num">Lesson 2</span>The Anatomy of MB-pol</h2>
-  <p>MB-pol (“many-body polarisable”) is a potential energy function for water built in exactly this way [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>, <a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>, <a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>, <a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]. It is <strong>full-dimensional</strong> (the molecules are flexible) and combines machine-learned short-range terms with physically motivated long-range ones:</p>
-  $$
-  V_N = \sum_{i=1}^N V_{1\mathrm b}(i) + \sum_{i<j} V_{2\mathrm b}(i,j) + \sum_{i<j<k} V_{3\mathrm b}(i,j,k) + V_{\text{ind}}(1,\dots,N)
-  $$
-  <table>
-    <thead><tr><th>Term</th><th>What it is</th><th>Where it comes from</th></tr></thead>
-    <tbody>
-      <tr><td><strong>One-body</strong> $V_{1\mathrm b}$</td><td>The energy of an isolated flexible molecule (O–H stretching and H–O–H bending)</td><td>The spectroscopically accurate <strong>Partridge–Schwenke</strong> potential energy surface [<a class="citation-ref" href="#ref-15" title="Jump to reference 15">15</a>]</td></tr>
-      <tr><td><strong>Two-body</strong> $V_{2\mathrm b}$</td><td>A short-range permutationally invariant polynomial (PIP) <em>plus</em> long-range electrostatics, dispersion and induction</td><td>The PIP is fitted to 42,508 water dimers at the CCSD(T) complete-basis-set limit [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td></tr>
-      <tr><td><strong>Three-body</strong> $V_{3\mathrm b}$</td><td>A short-range PIP that corrects the induction model where the electron clouds of three molecules overlap</td><td>Fitted to 12,347 trimers at CCSD(T)/aug-cc-pVTZ with mid-bond functions [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]</td></tr>
-      <tr><td><strong>Long-range induction</strong> $V_\text{ind}$</td><td>Polarisable point dipoles on O and H, solved self-consistently for all molecules, with Thole damping</td><td>A re-parameterised Thole-type (TTM4-F family) model [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>, <a class="citation-ref" href="#ref-16" title="Jump to reference 16">16</a>]</td></tr>
-    </tbody>
-  </table>
-  <h3>What is a permutationally invariant polynomial?</h3>
-  <p>A potential energy surface must not change if you swap two identical atoms, for example the two hydrogens of one molecule or the two molecules of a dimer. Writing a flexible function of the interatomic distances that respects this symmetry exactly is the job of <strong>permutationally invariant polynomials</strong> [<a class="citation-ref" href="#ref-17" title="Jump to reference 17">17</a>]. Take the distances between all pairs of atoms, transform each into a bounded variable $x_{ab} = \exp(-k_{ab}\, r_{ab})$, and form all monomials in the $x_{ab}$ up to a given degree, <em>symmetrised</em> by summing over all permutations of identical atoms. The potential is a linear combination of these symmetrised monomials, $V_\text{poly} = \sum_l c_l\, m_l(\mathbf x)$. The coefficients $c_l$ are linear parameters, so given the training data they are found by (regularised) linear least squares; the ranges $k_{ab}$ are nonlinear parameters found by a simplex search [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</p>
-  <h3>The long-range pieces</h3>
-  <ul>
-    <li><strong>Permanent electrostatics.</strong> Point charges on the two hydrogens and a massless M site (as in TIP4P, Module 10), but with charges that <em>change with the geometry</em> of the molecule, taken from an accurate dipole-moment surface [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</li>
-    <li><strong>Dispersion.</strong> A $C_6/r^6$ interaction between all atom pairs, damped at short range by a Tang–Toennies function [<a class="citation-ref" href="#ref-18" title="Jump to reference 18">18</a>]. The three $C_6$ coefficients (HH, OH, OO) are fitted to long-range dimer energies and constrained so that they sum to the correct total dispersion of the molecule pair [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</li>
-    <li><strong>Induction.</strong> Each atom carries an isotropic polarisability; the induced dipoles interact with the permanent charges and with each other through a damped dipole–dipole tensor (the Thole damping [<a class="citation-ref" href="#ref-16" title="Jump to reference 16">16</a>]), and the whole set is solved self-consistently at every step. This is the same idea as the toy model in the lab above and it is what makes the potential many-body.</li>
-  </ul>
-  <p>Two cut-offs keep the cost down: the short-range two-body PIP is switched off smoothly between 5.5 and 7.5 Å (oxygen–oxygen distance), and the three-body PIP at 4.5 Å [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>, <a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>].</p>
+  <h2 data-toc="Real water, order by order"><span class="lesson-num">Lesson 2</span>Real Water, Order by Order</h2>
+  <p>The toy ring shows the principle. The next lab shows real numbers: the interaction energies of 18 low-lying water clusters split by body order, from coupled-cluster theory (CCSD(T), the usual reference method for non-covalent interactions) and from MB-pol [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>].</p>
+  <div id="lab-clusters"></div>
+  <p>Three facts to take away:</p>
+  <ol>
+    <li><strong>Two-body dominates but is not enough.</strong> It carries 70–85 % of the interaction energy of these clusters, the three-body term 15–25 %, and everything beyond at most about 4 %. An earlier analysis of a 21-molecule cluster gives a similar split: 75–80 % two-body and 15–20 % three-body [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>].</li>
+    <li><strong>The shares depend on the structure.</strong> The compact prism hexamer is 81 % two-body, the open ring only 70 %. A pair potential that absorbs an <em>average</em> three-body energy into its pairs, as SPC/E or TIP4P/2005 must, cannot describe both. This is the root of the transferability problem of Module 10.</li>
+    <li><strong>The series converges.</strong> The five- and six-body terms are at most 0.2 kcal/mol.</li>
+  </ol>
+  <div class="callout key">
+    <div class="callout-title">Why the expansion is a gift for model building</div>
+    <p>Coupled-cluster calculations on a box of liquid water are out of reach. On two or three molecules they are affordable, tens of thousands of times over. If we can fit $\varepsilon^{1B}$, $\varepsilon^{2B}$ and $\varepsilon^{3B}$ once, the MBE rebuilds the energy of <em>any</em> number of molecules, in any phase. Nothing about the liquid has to be fitted.</p>
+  </div>
+</section>
 
-  <h3>How many parameters, and what was fitted to what?</h3>
+<section class="lesson step">
+  <h2 data-toc="The MB-nrg recipe"><span class="lesson-num">Lesson 3</span>The MB-nrg Recipe: Physics Plus a Learned Remainder</h2>
+  <p>One could fit $\varepsilon^{2B}$ and $\varepsilon^{3B}$ directly with a flexible function. That has two problems. Electrostatics reaches very far (slowly decaying $1/r$ terms), where flexible functions behave badly; and a fit truncated at three-body order knows nothing about 100 molecules polarising each other. MB-nrg therefore splits every interaction by <em>distance</em>:</p>
   <table>
-    <thead><tr><th>Part</th><th>Parameters</th><th>Fitted to</th></tr></thead>
+    <thead><tr><th></th><th>Long range</th><th>Short range</th></tr></thead>
     <tbody>
-      <tr><td>Two-body PIP (degree 4)</td><td>1153 linear coefficients, 16 nonlinear parameters</td><td>42,508 dimers, CCSD(T)/CBS (RMS error 0.054 kcal/mol per dimer) [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td></tr>
-      <tr><td>Two-body dispersion</td><td>6 linear coefficients ($C_{6,8}$ for HH, OH, OO)</td><td>A long-range set of 10⁶ rigid dimers at 9–21 bohr separation [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td></tr>
-      <tr><td>Three-body PIP (degree 4)</td><td>1163 linear coefficients, 10 nonlinear parameters</td><td>12,347 trimers (RMS error 0.028 kcal/mol per trimer) [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]</td></tr>
-      <tr><td>Monomer, charges, polarisabilities</td><td>Taken from the Partridge–Schwenke surface and a dipole-moment surface; a handful of polarisability and damping parameters</td><td>Not refitted to the liquid</td></tr>
+      <tr><td><strong>What happens</strong></td><td>Electron clouds do not overlap</td><td>Electron clouds overlap</td></tr>
+      <tr><td><strong>Which physics</strong></td><td>Permanent electrostatics, polarisation, dispersion</td><td>Pauli repulsion, charge transfer, charge penetration</td></tr>
+      <tr><td><strong>Classical formula?</strong></td><td>Yes, known and accurate</td><td>No simple one</td></tr>
+      <tr><td><strong>MB-nrg uses</strong></td><td>$V_\text{phys}$: explicit physics</td><td>$V_\text{ML}$: machine-learned polynomials</td></tr>
     </tbody>
   </table>
-  <p>So roughly 2300 linear coefficients and a few dozen nonlinear parameters, all fitted to <strong>gas-phase quantum-chemistry calculations on two and three molecules</strong>. MB-pol was not fitted to any experimental property of liquid water: every liquid, ice and interface result below is a prediction [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]. On the same set of 12,347 coupled-cluster trimers, the three-body error of MB-pol is 0.028 kcal/mol per trimer, against 0.104 for the fitted surface WHBB, 0.158 for HBB2-pol and 0.313 for the polarisable iAMOEBA-rev5 model [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>].</p>
+  <p>The total energy of an MB-nrg model is [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</p>
+  $$
+  \boxed{\;E_N = \underbrace{\sum_i V^{1B}(i)}_{\text{monomer}} + \underbrace{\sum_{i&lt;j}\left[V^{2B}_\text{ML}(i,j) + V^{2B}_\text{disp}(i,j)\right]}_{\text{two-body}} + \underbrace{\sum_{i&lt;j&lt;k} V^{3B}_\text{ML}(i,j,k)}_{\text{three-body}} + \underbrace{V_\text{elec}(1,\dots,N)}_{\substack{\text{permanent + induced}\\ \text{all orders}}}\;}
+  $$
+  <p>and the machine-learned terms are switched off smoothly at a few ångström,</p>
+  $$
+  V^{nB}_\text{ML} = s_n(\text{O–O distances}) \times V^{nB}_\text{PIP}(\xi_1, \xi_2, \dots).
+  $$
+  <p>The central trick is what $V_\text{ML}$ is trained on. It is <strong>not</strong> the interaction energy. It is the <em>error of the physics</em>:</p>
+  $$
+  V^{nB}_\text{ML} \;\approx\; \varepsilon^{nB}_\text{CCSD(T)} - \varepsilon^{nB}_\text{phys}, \qquad V_\text{phys} \equiv V_\text{disp} + V_\text{elec}.
+  $$
+  <p>This remainder is short-ranged, so it can be cut off; and because $V_\text{elec}$ is solved for all molecules together, the four-, five-, …, $N$-body induction is there without any fit.</p>
+
+  <h3>The recipe with real numbers</h3>
+  <p>For the water dimer at its minimum (O···O 2.92 Å), the published MB-pol gives, in kcal/mol:</p>
+  <table>
+    <thead><tr><th>Piece</th><th class="num">Energy</th><th>Comment</th></tr></thead>
+    <tbody>
+      <tr><td>Distortion of the two monomers, $V^{1B}$</td><td class="num">+0.03</td><td>tiny</td></tr>
+      <tr><td>Permanent electrostatics</td><td class="num">−5.70</td><td>the largest attraction</td></tr>
+      <tr><td>Induction</td><td class="num">−1.21</td><td></td></tr>
+      <tr><td>Dispersion</td><td class="num">−2.20</td><td></td></tr>
+      <tr><td><strong>Physics alone</strong></td><td class="num"><strong>−9.11</strong></td><td>almost twice too strong: nothing repels</td></tr>
+      <tr><td>Two-body polynomial, $V^{2B}_\text{ML}$</td><td class="num">+4.12</td><td>mostly Pauli repulsion</td></tr>
+      <tr><td><strong>Total</strong></td><td class="num"><strong>−4.96</strong></td><td>−1736 cm⁻¹</td></tr>
+    </tbody>
+  </table>
+  <p>Now do the same by body order for cyclic clusters:</p>
+  <table>
+    <thead><tr><th>kcal/mol</th><th class="num">2-body, physics</th><th class="num">2-body, MB-pol</th><th class="num">3-body, physics</th><th class="num">3-body, MB-pol</th><th class="num">4-body, physics = MB-pol</th></tr></thead>
+    <tbody>
+      <tr><td>Cyclic trimer</td><td class="num">−30.77</td><td class="num">−13.76</td><td class="num">−2.49</td><td class="num">−2.26</td><td class="num">–</td></tr>
+      <tr><td>Cyclic tetramer</td><td class="num">−54.20</td><td class="num">−21.83</td><td class="num">−5.78</td><td class="num">−5.66</td><td class="num">−0.48</td></tr>
+    </tbody>
+  </table>
+  <p>Read it from left to right. The two-body physics is far off, so the two-body polynomial does heavy work. The three-body physics is already within about 10 %, so the three-body polynomial is a small correction. At four-body order the original MB-pol has no polynomial at all: the 4-body energy of −0.48 is pure induction, against −0.59 from coupled cluster for the lowest tetramer [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]. <strong>The higher the order, the less there is to learn.</strong> That is why the model can stop learning at three molecules.</p>
   <div class="callout deep">
-    <div class="callout-title">💡 Deep dive: how the potential was later refined</div>
-    <p>The 2023 update, MB-pol(2023), keeps the same physical core and offers higher-degree two- and three-body polynomials (up to 3828 and 2207 coefficients), a trained explicit <strong>four-body</strong> term (266 coefficients), and larger training sets (71,892 dimers, 45,332 trimers, 3,692 tetramers) [<a class="citation-ref" href="#ref-11" title="Jump to reference 11">11</a>]. A recent variant replaces the polynomials by permutationally invariant Fourier series for better robustness at short range [<a class="citation-ref" href="#ref-12" title="Jump to reference 12">12</a>]. The software used to fit such potentials from new quantum-chemistry data (MB-Fit) and to evaluate them in molecular dynamics (MBX) are described in [<a class="citation-ref" href="#ref-14" title="Jump to reference 14">14</a>] and [<a class="citation-ref" href="#ref-13" title="Jump to reference 13">13</a>].</p>
+    <div class="callout-title">💡 Where these numbers come from</div>
+    <p>We evaluated the published MB-pol equations and parameters with an independent Python script written for this course (not with MBX). It reproduces the single-molecule reference energy in the MBX documentation to better than 10⁻⁶ eV, and the published MB-pol binding energy of the cyclic trimer, −5488.3 cm⁻¹ [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>], to all printed digits. For the dimer it gives −1735.9 cm⁻¹, against −1734.7 in the first paper [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]; a small shift is expected, because the two-body term was slightly refitted afterwards [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]. The clusters are at their MB-pol minima, so their energies differ a little from the table data in the lab above, which use fixed reference geometries.</p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="q">You simulate 256 water molecules with MB-pol. Where does the 10-body energy come from?</p>
+    <ol class="choices">
+      <li>It is neglected, because the expansion is truncated at three-body order.</li>
+      <li>From a 10-body polynomial fitted to clusters of ten molecules.</li>
+      <li>From $V_\text{elec}$: the induced dipoles of all 256 molecules are solved together, which contains every order.</li>
+    </ol>
+    <div class="explain">Only the <em>learned</em> terms are truncated. The induction model is a genuine $N$-body term, so nothing is dropped, only approximated by classical polarisation beyond three molecules.</div>
   </div>
 </section>
 
-<!-- ================================================================== -->
 <section class="lesson step">
-  <h2 data-toc="What it reproduces"><span class="lesson-num">Lesson 3</span>What MB-pol Reproduces: From the Dimer to the Liquid</h2>
-  <p>The evidence is staged by system size. Each stage tests the potential on something it was <em>not</em> fitted to.</p>
-  <ul>
-    <li><strong>The dimer.</strong> Twelve-dimensional quantum bound-state calculations of the vibration–rotation–tunnelling spectrum of (H₂O)₂ and (D₂O)₂ agree with experimental tunnelling splittings to within 0.02–0.5 cm⁻¹ [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</li>
-    <li><strong>The second virial coefficient</strong> (the first correction to the ideal gas, set by pair interactions) agrees with experiment from 200 to 600 K, without any adjustment [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]. The <strong>third virial coefficient</strong>, which probes three-body interactions, was used to validate the trimer term [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>].</li>
-    <li><strong>Clusters.</strong> MB-pol reproduces the energy ordering of the tested small-cluster isomers (up to the hexamer) within chemical accuracy, with one exception, a pentamer isomer; many-body energy contributions and vibrational frequencies agree closely with coupled-cluster references [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>, <a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>].</li>
-    <li><strong>The liquid.</strong> See the lab below and the table.</li>
-    <li><strong>Ice.</strong> With classical nuclei the melting temperature of ice Ih is 263.5 K against 273 K in experiment; lattice energies and densities of several ice phases are well reproduced, and the authors attribute the remaining deviations to the omitted nuclear quantum effects [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]. Getting the <em>ordering</em> of the lattice energies of the ice polymorphs right needs every term of the many-body expansion to be accurate, at short and long range [<a class="citation-ref" href="#ref-11" title="Jump to reference 11">11</a>].</li>
-    <li><strong>Vapour–liquid equilibrium.</strong> Direct-coexistence simulations give a critical temperature of 639 ± 14 K and density of 0.34 ± 0.03 g/cm³ for the flexible potential, against the experimental 647.1 K and 0.322 g/cm³ [<a class="citation-ref" href="#ref-10" title="Jump to reference 10">10</a>]. For comparison, the five rigid fixed-charge models in the Vega–Abascal review (Module 10) span 521–640 K, with SPC/E and TIP4P/2005 also close to experiment [Module 10, ref. 23].</li>
-    <li><strong>Spectra.</strong> Infrared and Raman spectra of liquid water from path-integral (centroid) dynamics with MB-pol agree with experiment in line positions and shapes; the remaining error in the O–H stretch band shape is attributed to quantum dynamical effects [<a class="citation-ref" href="#ref-11" title="Jump to reference 11">11</a>].</li>
-  </ul>
-
-  <h3>The role of nuclear quantum effects</h3>
-  <p>The comparison below uses the liquid-phase properties of the third paper in the MB-pol series [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>]: the same potential run twice, once with classical nuclei and once with quantum nuclei (path-integral molecular dynamics, Module 10). The two runs differ in nothing else.</p>
-
-  <div id="lab-nqe"></div>
-
+  <h2 data-toc="MB-pol at a glance"><span class="lesson-num">Lesson 4</span>MB-pol at a Glance</h2>
+  <p>MB-pol applies the recipe to water with flexible molecules [<a class="citation-ref" href="#ref-7" title="Jump to reference 7">7</a>, <a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>, <a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>, <a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>]. Keep this table at hand; each row is unpacked in the lesson named on the right.</p>
   <table>
-    <thead><tr><th>Property (ambient conditions)</th><th>Classical MB-pol</th><th>MB-pol with PIMD</th><th>Experiment (as quoted in [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>])</th></tr></thead>
+    <thead><tr><th>Term</th><th>Form</th><th>Source</th><th>Lesson</th></tr></thead>
     <tbody>
-      <tr><td>Density (g/cm³)</td><td>1.004(1)</td><td>1.001(2)</td><td>0.997</td></tr>
-      <tr><td>Enthalpy of vaporisation (kcal/mol)</td><td>10.9(2)</td><td>10.1(4)</td><td>10.5176</td></tr>
-      <tr><td>Orientational relaxation time $\tau_2$ (ps)</td><td>5.3(2)</td><td>2.3(3)</td><td>2.5</td></tr>
-      <tr><td>Self-diffusion coefficient (Å²/ps)</td><td>0.12(1)</td><td>0.22(3)</td><td>0.23</td></tr>
+      <tr><td>$V^{1B}$</td><td>Partridge–Schwenke monomer surface</td><td>Spectroscopic accuracy, taken from the literature [<a class="citation-ref" href="#ref-9" title="Jump to reference 9">9</a>]</td><td>12.4</td></tr>
+      <tr><td>$V_\text{elec}$, permanent</td><td>Smeared charges on H, H and M that change with geometry</td><td>Monomer dipole surface [<a class="citation-ref" href="#ref-9" title="Jump to reference 9">9</a>, <a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]</td><td>12.2</td></tr>
+      <tr><td>$V_\text{elec}$, induced</td><td>Self-consistent Thole-damped dipoles on O, H, H</td><td>Modified TTM4-F model [<a class="citation-ref" href="#ref-10" title="Jump to reference 10">10</a>, <a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]</td><td>12.2</td></tr>
+      <tr><td>$V_\text{disp}$</td><td>Damped $-C_6/r^6$ between atoms</td><td>Long-range dimer calculations [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]</td><td>12.2</td></tr>
+      <tr><td>$V^{2B}_\text{ML}$</td><td>Polynomial with 1153 terms, switched off over O–O 4.5–6.5 Å</td><td>42,508 dimers, CCSD(T) [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>, <a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]</td><td>12.3, 12.4</td></tr>
+      <tr><td>$V^{3B}_\text{ML}$</td><td>Polynomial with 1163 terms, zero beyond 4.5 Å</td><td>12,347 trimers, CCSD(T) [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]</td><td>12.3, 12.4</td></tr>
     </tbody>
   </table>
-  <p>Look at the pattern. The static properties (density, heat of vaporisation) are good either way: the classical density is 0.7 % high and the heat of vaporisation 4 % high, and the quantum values straddle the experiment. The <strong>dynamics</strong> is a different story: with classical nuclei the molecules diffuse and rotate twice as slowly as in reality, and with quantum nuclei they agree with experiment. Quantum delocalisation of the hydrogens weakens the effective hydrogen bonds, and that is invisible to a classical simulation however accurate the potential. This is the strongest argument for treating the nuclei quantum mechanically when the goal is quantitative agreement, and it is why MB-pol is routinely used with PIMD.</p>
-
+  <h3>MB-pol and MB-nrg: which is which?</h3>
+  <p>MB-pol came first, for water. <strong>MB-nrg</strong> is the generalisation of the same recipe to arbitrary molecules and ions (halide and alkali ions in water, CO₂, methane and others) [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]. In a generic MB-nrg model the monomer energy is itself a fitted polynomial, the charges are fitted to calculated multipoles, and the polarisabilities and $C_6$ coefficients come from a calculation on the isolated molecule. Water is the exception that keeps its special monomer surface [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>, <a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>].</p>
+  <h3>What it is not</h3>
+  <ul>
+    <li><strong>Not fitted to experiment on the liquid.</strong> Every liquid or ice property in 12.5 is a prediction [<a class="citation-ref" href="#ref-11" title="Jump to reference 11">11</a>].</li>
+    <li><strong>Not reactive.</strong> The expansion is written in terms of intact molecules, so MB-pol cannot split water into H₃O⁺ and OH⁻ [<a class="citation-ref" href="#ref-11" title="Jump to reference 11">11</a>].</li>
+    <li><strong>Not a black box.</strong> If a property is wrong, you can ask which term is responsible and improve that term.</li>
+  </ul>
   <details class="exercise">
-    <summary>Exercise 1 — What does MB-pol buy over a fitted model?</summary>
-    <p>Compare the lab above with Module 10’s “models versus experiment” lab. (a) For the three properties that appear in both, which fitted rigid model comes closest to experiment, and how does MB-pol (PIMD) compare? (b) MB-pol has about 2300 fitted coefficients, TIP4P/2005 has about half a dozen parameters. Why is the larger model less likely to be an artefact of fitting?</p>
+    <summary>Exercise — How many terms are there?</summary>
+    <p>A box holds 256 water molecules. (a) How many two-body and three-body terms does the full expansion have? (b) MB-pol evaluates a trimer only if the molecules are close: at least two of the three O–O distances must be below 4.5 Å. Water has about 0.0334 molecules/Å³. Roughly how many neighbours lie within 4.5 Å of a molecule, and about how many trimers must be evaluated?</p>
     <details class="reveal">
-      <summary>One possible answer</summary>
-      <p>(a) For the density TIP4P/2005 (0.993) and SPC/E (0.994) are within 0.5 % of experiment and MB-pol is within 0.4 %; for the heat of vaporisation the raw SPC/E and TIP4P/2005 values are 12–14 % too high (before the polarisation correction) while MB-pol with PIMD is within 4 %; for diffusion SPC/E (2.54) and TIP4P/2005 (2.06) are within about 10 % and MB-pol with PIMD (2.2) within about 5 %. The point is not that MB-pol wins every row, it is that it matches comparably well <em>without having been told any of these numbers</em>. (b) A model is an artefact of fitting when it reproduces its targets by compensating errors. MB-pol’s coefficients are constrained by tens of thousands of quantum-chemistry energies of <em>small clusters</em>, whose physics (exchange repulsion, induction, dispersion) is the same physics that governs the liquid, so it transfers: the liquid properties are predictions, not fit results. TIP4P/2005’s few parameters were adjusted to the bulk properties themselves.</p>
+      <summary>Solution</summary>
+      <p>(a) $\binom{256}{2} = 32{,}640$ pairs and $\binom{256}{3} = 2{,}763{,}520$ trimers. (b) A sphere of radius 4.5 Å has a volume of 382 Å³ and holds about 12–13 neighbours. Each molecule is the centre of $\binom{12.5}{2} \approx 72$ trimers, so about 18,000 in total (somewhat fewer, because compact trimers are counted from more than one centre). The switch removes more than 99 % of the three-body work. This is why the short range of $V_\text{ML}$ matters so much.</p>
     </details>
   </details>
 </section>
 
-<!-- ================================================================== -->
-<section class="lesson step">
-  <h2 data-toc="Limits and practical use"><span class="lesson-num">Lesson 4</span>Limits and Practical Use</h2>
-  <ul>
-    <li><strong>Cost.</strong> MB-pol is more expensive than a rigid force field because of the polynomial evaluations and the self-consistent induction, and a path-integral simulation multiplies the cost by the number of beads [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]. It is nevertheless far cheaper than ab initio MD with coupled-cluster accuracy (which is out of reach).</li>
-    <li><strong>It is not reactive.</strong> Water molecules keep their identity: MB-pol cannot dissociate into H₃O⁺ and OH⁻, so processes such as proton transfer need a reactive model or ab initio MD [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</li>
-    <li><strong>Charge transfer</strong> is represented only implicitly, through the short-range polynomial fits [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</li>
-    <li><strong>Systematic improvability.</strong> This is the design goal: if a property is wrong, one can identify which term is responsible (two-body? three-body? induction?) and improve it with more data, as in MB-pol(2023) with its four-body term [<a class="citation-ref" href="#ref-11" title="Jump to reference 11">11</a>].</li>
-  </ul>
-  <h3>Running it</h3>
-  <p>MB-pol is distributed as part of <strong>MBX</strong>, a C++ library that evaluates the many-body energies and forces and interfaces with molecular dynamics engines including i-PI (for path-integral simulations), LAMMPS, OpenMM and AMBER [<a class="citation-ref" href="#ref-13" title="Jump to reference 13">13</a>]. New many-body potentials of this kind are fitted from quantum-chemistry data with <strong>MB-Fit</strong> [<a class="citation-ref" href="#ref-14" title="Jump to reference 14">14</a>]. The workflow, in outline: (1) prepare a water box; (2) point your MD engine (or i-PI, for quantum nuclei) at MBX; (3) run NVT or NPT dynamics exactly as in Modules 9 and 12, with a time step small enough for a flexible model (a fraction of a femtosecond). Installation and the interface to each engine are described in the MBX paper and its documentation, which we do not reproduce here.</p>
-</section>
-
-<!-- ================================================================== -->
 <section class="step">
-  <hr>
-  <p>End of Module 11. MB-pol showed a different philosophy of force-field building:</p>
-  <ul>
-    <li>Expand the energy in the number of interacting molecules and compute each order accurately from quantum chemistry.</li>
-    <li>Fit cheap functions to the one-, two- and three-body terms, and treat the rest through physically motivated induction.</li>
-    <li>Test the result, with no further adjustment, on the dimer, clusters, the liquid, ice and the critical point.</li>
-    <li>Combine it with path-integral nuclei to get the dynamics right.</li>
-  </ul>
-
   <div class="takeaways">
     <h2 data-toc="Key takeaways">📝 Key Takeaways</h2>
     <ul>
-      <li>The <strong>many-body expansion</strong> splits the energy into one-, two-, three-… body terms; for water the two-body term gives about 70–75 % of the binding energy and the three-body term about 20–25 %, so pair potentials are not enough.</li>
-      <li>Permanent charges and Lennard-Jones are pairwise additive; <strong>induction (polarisation)</strong> is what generates the many-body terms.</li>
-      <li><strong>MB-pol</strong> combines a monomer surface, short-range two- and three-body permutationally invariant polynomials fitted to CCSD(T) data on dimers and trimers, and long-range electrostatics, dispersion and Thole-damped induction.</li>
-      <li>It is fitted to <strong>gas-phase clusters only</strong>, never to liquid-water experiments, so liquid, ice and critical-point results are predictions.</li>
-      <li>With classical nuclei the dynamics are too slow by a factor of two; with <strong>path-integral nuclei</strong> the same potential matches the experimental diffusion and rotation.</li>
+      <li>The <strong>many-body expansion</strong> is exact and converges quickly for water: roughly 70–85 % two-body, 15–25 % three-body, a few per cent beyond, for small clusters.</li>
+      <li>The shares change with structure, so a pair potential cannot be right everywhere.</li>
+      <li><strong>MB-nrg = physics + learned remainder.</strong> The polynomials are trained on the <em>error</em> of the physics, which is short-ranged.</li>
+      <li>The higher the body order, the better the physics already is; from four-body on, MB-pol relies on induction alone.</li>
     </ul>
   </div>
-
   <h3>References</h3>
   <ol class="refs">
-    <li id="ref-1">[1] V. Babin, G. R. Medders, F. Paesani, “Toward a universal water model: first principles simulations from the dimer to the liquid phase”, <em>J. Phys. Chem. Lett.</em> <strong>3</strong>, 3765 (2012). <a href="https://doi.org/10.1021/jz3017733" target="_blank" rel="noopener">doi:10.1021/jz3017733</a></li>
-    <li id="ref-2">[2] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013) (MB-pol). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
-    <li id="ref-3">[3] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
-    <li id="ref-4">[4] G. R. Medders, V. Babin, F. Paesani, “Development of a ‘first-principles’ water potential with flexible monomers. III. Liquid phase properties”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 2906 (2014). <a href="https://doi.org/10.1021/ct5004115" target="_blank" rel="noopener">doi:10.1021/ct5004115</a></li>
-    <li id="ref-5">[5] S. K. Reddy et al., “On the accuracy of the MB-pol many-body potential for water: interaction energies, vibrational frequencies, and classical thermodynamic and dynamical properties from clusters to liquid water and ice”, <em>J. Chem. Phys.</em> <strong>145</strong>, 194504 (2016). <a href="https://doi.org/10.1063/1.4967719" target="_blank" rel="noopener">doi:10.1063/1.4967719</a></li>
-    <li id="ref-6">[6] F. Paesani, “Getting the right answers for the right reasons: toward predictive molecular simulations of water with many-body potential energy functions”, <em>Acc. Chem. Res.</em> <strong>49</strong>, 1844 (2016). <a href="https://doi.org/10.1021/acs.accounts.6b00285" target="_blank" rel="noopener">doi:10.1021/acs.accounts.6b00285</a></li>
-    <li id="ref-7">[7] G. A. Cisneros, K. T. Wikfeldt, L. Ojamäe, J. Lu, Y. Xu, H. Torabifard, A. P. Bartók, G. Csányi, V. Molinero, F. Paesani, “Modeling molecular interactions in water: from pairwise to many-body potential energy functions”, <em>Chem. Rev.</em> <strong>116</strong>, 7501 (2016). <a href="https://doi.org/10.1021/acs.chemrev.5b00644" target="_blank" rel="noopener">doi:10.1021/acs.chemrev.5b00644</a></li>
-    <li id="ref-8">[8] G. R. Medders, V. Babin, F. Paesani, “A critical assessment of two-body and three-body interactions in water”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 1103 (2013). <a href="https://doi.org/10.1021/ct300913g" target="_blank" rel="noopener">doi:10.1021/ct300913g</a></li>
-    <li id="ref-9">[9] V. Babin, F. Paesani, “The curious case of the water hexamer: cage vs. prism”, <em>Chem. Phys. Lett.</em> <strong>580</strong>, 1 (2013). <a href="https://doi.org/10.1016/j.cplett.2013.06.041" target="_blank" rel="noopener">doi:10.1016/j.cplett.2013.06.041</a></li>
-    <li id="ref-10">[10] M. A. Muniz, A. J. Gartner, M. Riera, C. Knight, S. Yue, F. Paesani, A. Z. Panagiotopoulos, “Vapor–liquid equilibrium of water with the MB-pol many-body potential”, <em>J. Chem. Phys.</em> <strong>154</strong>, 164502 (2021). <a href="https://doi.org/10.1063/5.0050068" target="_blank" rel="noopener">doi:10.1063/5.0050068</a></li>
-    <li id="ref-11">[11] E. Palos, S. Bull-Vulpe, X. Zhu, E. Agnew, M. Gupta, S. Saha, F. Paesani, “Current status of the MB-pol data-driven many-body potential for predictive simulations of water across different phases”, <em>J. Chem. Theory Comput.</em> <strong>20</strong>, 9269 (2024). <a href="https://doi.org/10.1021/acs.jctc.4c01005" target="_blank" rel="noopener">doi:10.1021/acs.jctc.4c01005</a></li>
-    <li id="ref-12">[12] X. Zhu, F. Paesani, “Permutationally invariant Fourier series for accurate and robust data-driven many-body potentials”, <em>J. Chem. Theory Comput.</em> <strong>21</strong>, 6950 (2025). <a href="https://doi.org/10.1021/acs.jctc.5c00407" target="_blank" rel="noopener">doi:10.1021/acs.jctc.5c00407</a></li>
-    <li id="ref-13">[13] M. Riera et al., “MBX: a many-body energy and force calculator for data-driven many-body simulations”, <em>J. Chem. Phys.</em> <strong>159</strong>, 054802 (2023). <a href="https://doi.org/10.1063/5.0156036" target="_blank" rel="noopener">doi:10.1063/5.0156036</a></li>
-    <li id="ref-14">[14] M. Bull-Vulpe, M. Riera, A. W. Götz, F. Paesani, “MB-Fit: software infrastructure for data-driven many-body potential energy functions”, <em>J. Chem. Phys.</em> <strong>155</strong>, 124801 (2021). <a href="https://doi.org/10.1063/5.0063198" target="_blank" rel="noopener">doi:10.1063/5.0063198</a></li>
-    <li id="ref-15">[15] H. Partridge, D. W. Schwenke, “The determination of an accurate isotope dependent potential energy surface for water from extensive ab initio calculations and experimental data”, <em>J. Chem. Phys.</em> <strong>106</strong>, 4618 (1997). <a href="https://doi.org/10.1063/1.473987" target="_blank" rel="noopener">doi:10.1063/1.473987</a></li>
-    <li id="ref-16">[16] B. T. Thole, “Molecular polarizabilities calculated with a modified dipole interaction”, <em>Chem. Phys.</em> <strong>59</strong>, 341 (1981). <a href="https://doi.org/10.1016/0301-0104(81)85176-2" target="_blank" rel="noopener">doi:10.1016/0301-0104(81)85176-2</a></li>
-    <li id="ref-17">[17] B. J. Braams, J. M. Bowman, “Permutationally invariant potential energy surfaces in high dimensionality”, <em>Int. Rev. Phys. Chem.</em> <strong>28</strong>, 577 (2009). <a href="https://doi.org/10.1080/01442350903234923" target="_blank" rel="noopener">doi:10.1080/01442350903234923</a></li>
-    <li id="ref-18">[18] K. T. Tang, J. P. Toennies, “An improved simple model for the van der Waals potential based on universal damping functions for the dispersion coefficients”, <em>J. Chem. Phys.</em> <strong>80</strong>, 3726 (1984). <a href="https://doi.org/10.1063/1.447150" target="_blank" rel="noopener">doi:10.1063/1.447150</a></li>
+    <li id="ref-1">[1] M. Riera et al., “MBX: a many-body energy and force calculator for data-driven many-body simulations”, <em>J. Chem. Phys.</em> <strong>159</strong>, 054802 (2023). <a href="https://doi.org/10.1063/5.0156036" target="_blank" rel="noopener">doi:10.1063/5.0156036</a></li>
+    <li id="ref-2">[2] F. Paesani, R. Rashmi, H. Agnew, X. Zhu, E. F. Bull-Vulpe, R. Zhou, “From potentials to properties: data-driven many-body simulations of water and aqueous systems”, <em>Annu. Rev. Phys. Chem.</em> <strong>77</strong>, 321 (2026). <a href="https://doi.org/10.1146/annurev-physchem-082423-115133" target="_blank" rel="noopener">doi:10.1146/annurev-physchem-082423-115133</a></li>
+    <li id="ref-3">[3] S. K. Reddy et al., “On the accuracy of the MB-pol many-body potential for water: interaction energies, vibrational frequencies, and classical thermodynamic and dynamical properties from clusters to liquid water and ice”, <em>J. Chem. Phys.</em> <strong>145</strong>, 194504 (2016). <a href="https://doi.org/10.1063/1.4967719" target="_blank" rel="noopener">doi:10.1063/1.4967719</a></li>
+    <li id="ref-4">[4] G. R. Medders, V. Babin, F. Paesani, “A critical assessment of two-body and three-body interactions in water”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 1103 (2013). <a href="https://doi.org/10.1021/ct300913g" target="_blank" rel="noopener">doi:10.1021/ct300913g</a></li>
+    <li id="ref-5">[5] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
+    <li id="ref-6">[6] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
+    <li id="ref-7">[7] V. Babin, G. R. Medders, F. Paesani, “Toward a universal water model: first principles simulations from the dimer to the liquid phase”, <em>J. Phys. Chem. Lett.</em> <strong>3</strong>, 3765 (2012). <a href="https://doi.org/10.1021/jz3017733" target="_blank" rel="noopener">doi:10.1021/jz3017733</a></li>
+    <li id="ref-8">[8] G. R. Medders, V. Babin, F. Paesani, “Development of a ‘first-principles’ water potential with flexible monomers. III. Liquid phase properties”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 2906 (2014). <a href="https://doi.org/10.1021/ct5004115" target="_blank" rel="noopener">doi:10.1021/ct5004115</a></li>
+    <li id="ref-9">[9] H. Partridge, D. W. Schwenke, “The determination of an accurate isotope dependent potential energy surface for water from extensive ab initio calculations and experimental data”, <em>J. Chem. Phys.</em> <strong>106</strong>, 4618 (1997). <a href="https://doi.org/10.1063/1.473987" target="_blank" rel="noopener">doi:10.1063/1.473987</a></li>
+    <li id="ref-10">[10] C. J. Burnham, D. J. Anick, P. K. Mankoo, G. F. Reiter, “The vibrational proton potential in bulk liquid water and ice”, <em>J. Chem. Phys.</em> <strong>128</strong>, 154519 (2008) (TTM4-F). <a href="https://doi.org/10.1063/1.2895750" target="_blank" rel="noopener">doi:10.1063/1.2895750</a></li>
+    <li id="ref-11">[11] F. Paesani, “Getting the right answers for the right reasons: toward predictive molecular simulations of water with many-body potential energy functions”, <em>Acc. Chem. Res.</em> <strong>49</strong>, 1844 (2016). <a href="https://doi.org/10.1021/acs.accounts.6b00285" target="_blank" rel="noopener">doi:10.1021/acs.accounts.6b00285</a></li>
   </ol>
-  <p style="font-size:14px;color:var(--ink-2)">The MB-pol facts on this page were collected from the primary papers above (via the course author’s paper library); the three-body and four-body percentages quoted in Lesson 1 are from [8]. The toy model in the first lab is our own illustration and is not MB-pol.</p>
-
   <h3>What to study next</h3>
-  <p>In <a href="12-water-properties.html">Module 12</a> we return to a classical model and do what MB-pol was validated against: compute the properties of liquid water from a simulation and compare them with experiment.</p>
+  <p><a href="11b-mbnrg-physics.html">Module 12.2</a> builds $V_\text{phys}$ piece by piece, with the real MB-pol parameters running live in your browser.</p>
 </section>
-
 </article>
 </main>
 
@@ -229,6 +225,7 @@
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="assets/js/physics.js"></script>
 <script src="assets/js/core.js"></script>
+<script src="assets/js/mbpol.js"></script>
 <script>
 (function () {
   "use strict";
@@ -305,7 +302,7 @@
 
   MD.lab("#lab-mbe", {
     title: "The many-body expansion of a water ring (a toy polarisable model, not MB-pol)",
-    intro: "<p>A cyclic hydrogen-bonded ring of $n$ rigid water molecules; each donates one hydrogen to the next oxygen and the free hydrogens point alternately above and below the ring. The model has gas-phase point charges (dipole 1.85 D), a Lennard-Jones term on the oxygens, and a Thole-damped polarisable dipole on each oxygen, solved self-consistently. The page then computes the energy of <em>every subset</em> of molecules and applies the inclusion–exclusion formula of Lesson 1 to extract the total two-, three-, … $n$-body contributions. Orange bars: the same ring with the polarisability switched off (a purely pairwise model).</p>",
+    intro: "<p>A cyclic hydrogen-bonded ring of $n$ rigid water molecules; each donates one hydrogen to the next oxygen and the free hydrogens point alternately above and below the ring. The model has gas-phase point charges (dipole 1.85 D), a Lennard-Jones term on the oxygens, and a Thole-damped polarisable dipole on each oxygen, solved self-consistently. The page then computes the energy of <em>every subset</em> of molecules and applies the inclusion–exclusion formula above to extract the total two-, three-, … $n$-body contributions. Orange bars: the same ring with the polarisability switched off (a purely pairwise model).</p>",
     controls: [
       { type: "select", id: "n", label: "Molecules in the ring", value: 5, options: [4, 5, 6] },
       { type: "range", id: "d", label: "O···O distance (Å)", min: 2.6, max: 3.4, step: 0.05, value: 2.8, fmt: (v) => `${v.toFixed(2)} (typical hydrogen bond: 2.8)` },
@@ -332,34 +329,31 @@
         { k: "Pairwise model (no induction)", v: `total ${T0.toFixed(1)} kJ/mol; three-body and higher: ${noInd.byK.slice(3).reduce((a, b) => a + b, 0).toFixed(6)} kJ/mol` },
       ]);
     },
-    foot: "<p><strong>What to try.</strong> (1) Leave the settings at 5 molecules and 2.8 Å. The orange bars show that without induction <em>everything</em> is two-body, exactly: charges and Lennard-Jones are pair interactions. With induction the three-body term is about 11 % of the total energy and the four-body term about 1 %, and the expansion converges rapidly, as it does for real water. (2) Compress the ring (2.6–2.7 Å): the many-body share grows, because the molecules polarise each other more strongly when close; stretch it (3.3 Å) and it falls towards the pairwise limit. (3) Increase the number of molecules: the relative importance of three-body and higher terms rises a little. (4) The many-body fractions of this crude toy (about 10 % three-body) are smaller than for real water (20–25 % three-body [8]), because it polarises only through oxygen, has no explicit exchange, and uses fixed geometries. The pattern, not the numbers, is the point.</p>",
+    foot: "<p><strong>What to try.</strong> (1) Leave the settings at 5 molecules and 2.8 Å. The orange bars show that without induction <em>everything</em> is two-body, exactly: charges and Lennard-Jones are pair interactions. With induction the three-body term is about 11 % of the total energy and the four-body term about 1 %, and the expansion converges rapidly, as it does for real water. (2) Compress the ring (2.6–2.7 Å): the many-body share grows, because the molecules polarise each other more strongly when close; stretch it (3.3 Å) and it falls towards the pairwise limit. (3) Increase the number of molecules: the relative importance of three-body and higher terms rises a little. (4) The many-body fractions of this crude toy (about 10 % three-body) are smaller than for real water clusters (15–25 % three-body, next lab), because it polarises only through oxygen, has no explicit exchange, and uses fixed geometries. The pattern, not the numbers, is the point.</p>",
   });
 
-  // ================================================================ classical vs quantum nuclei
-  const PR = [
-    { name: "Density", expt: 0.997, cl: 1.004, q: 1.001, unit: "g/cm³" },
-    { name: "Enthalpy of vaporisation", expt: 10.5176, cl: 10.9, q: 10.1, unit: "kcal/mol" },
-    { name: "Diffusion coefficient", expt: 0.23, cl: 0.12, q: 0.22, unit: "Å²/ps" },
-    { name: "Orientational relaxation time τ₂", expt: 2.5, cl: 5.3, q: 2.3, unit: "ps" },
-  ];
-  MD.lab("#lab-nqe", {
-    title: "MB-pol with classical and quantum nuclei, relative to experiment",
-    intro: "<p>Each bar is the simulation value divided by the experimental value (100 % = perfect agreement), for the same MB-pol potential run with classical nuclei and with path-integral (quantum) nuclei. Values are from Table 1 of Medders et al. [4]; the experimental values are those quoted there.</p>",
-    controls: [{ type: "check", id: "ci", label: "Show the quoted statistical uncertainties of the simulations as error bars (diffusion and τ₂ only where listed)", value: true }],
-    cols: 1,
-    panels: [{ id: "bar", kind: "plot" }],
+  // Reddy et al. 2016, Supporting Information Tables I-III (kcal/mol): [2B, 3B, 4B, 5B, 6B] for CCSD(T)/CCSD(T)-F12 and MB-pol
+  const CL = {
+    "Tetramer": [[[-22.05, -6.17, -0.59], [-21.89, -6.16, -0.50]], [[-21.47, -5.91, -0.56], [-21.37, -5.89, -0.50]], [[-21.13, -3.68, -0.07], [-21.13, -3.59, -0.06]]],
+    "Pentamer": [[[-27.53, -9.07, -1.24, -0.09], [-27.36, -9.00, -1.01, -0.05]], [[-28.35, -7.52, -0.76, -0.01], [-28.28, -7.49, -0.63, 0]], [[-29.67, -6.35, -0.49, 0.03], [-29.66, -6.31, -0.48, -0.02]], [[-29.94, -5.94, -0.29, 0], [-29.93, -5.92, -0.23, 0.01]], [[-29.39, -5.78, -0.31, 0.01], [-29.37, -5.73, -0.23, 0.01]], [[-28.30, -6.23, -0.28, 0.02], [-28.10, -6.62, 0.16, -0.1]], [[-27.67, -6.20, -0.25, 0.02], [-27.59, -6.22, -0.22, 0.01]]],
+    "Hexamer": [[[-38.94, -8.70, -0.66, 0.06, 0], [-38.96, -8.74, -0.52, 0.05, 0]], [[-38.47, -8.97, -0.53, 0.01, 0], [-38.48, -8.93, -0.47, 0.03, 0]], [[-36.02, -10.38, -1.08, -0.04, 0], [-35.80, -10.26, -0.92, -0.01, 0]], [[-36.13, -10.11, -1.00, -0.02, 0], [-35.93, -10.03, -0.85, 0, 0]], [[-35.28, -10.35, -1.16, -0.02, 0.01], [-35.24, -10.15, -0.90, -0.01, 0]], [[-32.71, -11.78, -1.78, -0.19, -0.01], [-32.44, -11.64, -1.45, -0.10, 0]], [[-32.30, -11.34, -1.63, -0.16, -0.01], [-32.02, -11.30, -1.35, -0.09, 0]], [[-32.24, -11.34, -1.61, -0.16, -0.01], [-32.02, -11.29, -1.35, -0.09, 0]]],
+  };
+  const opts = []; for (const [k, v] of Object.entries(CL)) v.forEach((_, i) => opts.push({ value: `${k}|${i}`, label: `${k}, isomer ${i + 1}` }));
+  MD.lab("#lab-clusters", {
+    title: "Real water clusters: coupled cluster versus MB-pol, by body order",
+    intro: "<p>Interaction energies of low-lying isomers of (H₂O)₄, (H₂O)₅ and (H₂O)₆. Isomer 1 is the lowest in the coupled-cluster ordering. For the hexamer, isomers 1 and 2 are the prism and the cage, and 6 is the ring. Data: Supporting Information of Reddy et al. (2016).</p>",
+    controls: [{ type: "select", id: "c", label: "Cluster", value: "Hexamer|0", options: opts }, { type: "check", id: "small", label: "Show only the 3-body and higher terms", value: false }],
+    cols: 1, panels: [{ id: "bar", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
     run(p, lab) {
-      const x = PR.map((r) => r.name), cl = PR.map((r) => (100 * r.cl) / r.expt), q = PR.map((r) => (100 * r.q) / r.expt);
-      const errCl = [0.1, 1.9, 4.3, 8.0], errQ = [0.2, 3.8, 13.0, 12.0];       // 1σ from the quoted uncertainties, in % of experiment
+      const [k, i] = p.c.split("|"), [cc, mb] = CL[k][+i], s = (a) => a.reduce((x, y) => x + y, 0), T = s(cc), M = s(mb), f = p.small ? 1 : 0, x = cc.map((_, n) => `${n + 2}-body`).slice(f);
       lab.plot("bar", [
-        { type: "bar", name: "classical nuclei", x, y: cl, marker: { color: MD.color("s2") }, error_y: p.ci ? { type: "data", array: errCl, visible: true } : undefined, text: cl.map((v) => `${v.toFixed(0)} %`), textposition: "outside", cliponaxis: false },
-        { type: "bar", name: "quantum nuclei (PIMD)", x, y: q, marker: { color: MD.color("s1") }, error_y: p.ci ? { type: "data", array: errQ, visible: true } : undefined, text: q.map((v) => `${v.toFixed(0)} %`), textposition: "outside", cliponaxis: false },
-      ], {
-        title: { text: "Simulation / experiment (%)" }, barmode: "group", yaxis: { title: { text: "% of experimental value" }, range: [0, 240] },
-        shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 100, y1: 100, line: { color: "ink", dash: "dash", width: 1.5 } }], legend: { y: 1.14 }, margin: { t: 64, b: 60 },
-      });
+        { type: "bar", name: "CCSD(T)", x, y: cc.slice(f), color: "s1", text: cc.slice(f).map((v) => v.toFixed(2)), textposition: "outside", cliponaxis: false },
+        { type: "bar", name: "MB-pol", x, y: mb.slice(f), color: "s2", text: mb.slice(f).map((v) => v.toFixed(2)), textposition: "outside", cliponaxis: false },
+      ], { barmode: "group", title: { text: `${k}, isomer ${+i + 1}: total k-body energy (kcal/mol)` }, yaxis: { title: { text: "energy (kcal/mol)" }, zeroline: true }, margin: { t: 70 }, legend: { y: 1.1 } });
+      const pc = (v) => `${((100 * v) / T).toFixed(1)} %`;
+      lab.readouts("ro", [{ k: "2-body share", v: pc(cc[0]) }, { k: "3-body share", v: pc(cc[1]) }, { k: "4-body and higher", v: pc(s(cc.slice(2))) }, { k: "Total, CCSD(T)", v: `${T.toFixed(2)} kcal/mol` }, { k: "Total, MB-pol", v: `${M.toFixed(2)} kcal/mol (error ${(M - T >= 0 ? "+" : "−") + Math.abs(M - T).toFixed(2)})` }]);
     },
-    foot: "<p><strong>What to try.</strong> The static properties (density, heat of vaporisation) are within a few per cent of experiment whether the nuclei are classical or quantum. The dynamical properties are not: classical nuclei make the diffusion about half as fast as experiment (52 %) and rotation more than twice as slow (212 %), and quantum nuclei bring both back to within 10 %. The error bars (1σ, from the uncertainties quoted in [4]) show that the quantum diffusion and relaxation times are the less precisely known, but the difference between classical and quantum is much larger than the uncertainty.</p>",
+    foot: "<p><strong>What to try.</strong> Compare hexamer isomers 1 (prism) and 6 (ring): the ring gives up 6 kcal/mol of two-body energy and wins about 70 % of it back through stronger three-body and higher terms, because its hydrogen bonds all point the same way round. Then tick the box and look at the four-body term, where MB-pol relies on induction alone: it is systematically a little too weak.</p>",
   });
 })();
 </script>

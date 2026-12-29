@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 12.3 — PIPs and PIFS · MD Tutorial</title>
+<meta name="description" content="Permutationally invariant polynomials and Fourier series: variables, symmetrisation, switching functions, the holes of polynomial models and how PIFS removes them.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("md-theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+  /* page-local */
+  .lab select { max-width: 100%; }
+  .lab .lab-stage > * { min-width: 0; }
+  ol.refs { font-size: 14.5px; color: var(--ink-2); list-style: none; padding-left: 0; }
+  ol.refs li { margin: 0.3rem 0; scroll-margin-top: 5rem; }
+  .lab pre.json { margin: 0; padding: 0.9rem 1rem; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body data-module="11c">
+<main id="main">
+<article class="content">
+
+<header class="hero step">
+  <div class="eyebrow">Module 12.3 · MB-pol track</div>
+  <h1>The Learned Part: PIPs and PIFS</h1>
+  <p class="lede">The physics leaves a short-range remainder. To learn it we need a function that is flexible, smooth, fast, and that does not change when two identical atoms are relabelled. That function is a <strong>permutationally invariant polynomial (PIP)</strong>. Its 2025 successor, the <strong>permutationally invariant Fourier series (PIFS)</strong>, keeps the structure and changes only the basis functions.</p>
+  <div class="meta-row">
+    <span class="chip"><b>Prerequisites</b> 12.1, 12.2, linear least squares</span>
+    <span class="chip"><b>What you do</b> Build a PIP by hand, look into a real “hole” of MB-pol, fit PIP and PIFS to the same data</span>
+  </div>
+  <div class="objectives">
+    <h3>What you will learn</h3>
+    <ul>
+      <li>The four steps from coordinates to a PIP energy.</li>
+      <li>How symmetrisation works, and where the 1153 terms of MB-pol come from.</li>
+      <li>How switching functions blend the learned part into the physics.</li>
+      <li>Why polynomials can produce “holes”, and what PIFS changes.</li>
+    </ul>
+  </div>
+</header>
+
+<section class="lesson step">
+  <h2 data-toc="The symmetry problem"><span class="lesson-num">Lesson 1</span>The Symmetry Problem</h2>
+  <p>Label the hydrogens of a water molecule H1 and H2, compute the energy, swap the labels, compute again. Nothing physical has changed, so the energy must be <em>identical</em>. A function fitted to raw distances does not know this. It would have to learn it from data, and would only ever get it approximately right.</p>
+  <p>For a water dimer the energy must be unchanged under</p>
+  <ul>
+    <li>swapping the two H atoms of molecule A,</li>
+    <li>swapping the two H atoms of molecule B,</li>
+    <li>swapping the two molecules,</li>
+  </ul>
+  <p>and all combinations: $2\times2\times2 = 8$ relabellings. PIPs build this in exactly [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]. Rotations and translations are taken care of by using only interatomic <em>distances</em>.</p>
+  <h3>Four steps from coordinates to energy</h3>
+  <ol>
+    <li><strong>Distances.</strong> Compute all distances $R_{mn}$ between the sites of the $n$-mer.</li>
+    <li><strong>Variables.</strong> Turn each distance into a variable $\xi$ that decays with distance.</li>
+    <li><strong>Symmetrised monomials.</strong> Multiply variables together, and sum over all allowed relabellings: $\eta_l$.</li>
+    <li><strong>Linear combination.</strong> $V_\text{PIP} = \sum_l c_l\,\eta_l(\xi_1,\xi_2,\dots)$.</li>
+  </ol>
+  <p>The coefficients $c_l$ enter <em>linearly</em>. This is a great practical advantage: fitting them is linear least squares, which has a unique solution (12.4).</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="From distances to variables"><span class="lesson-num">Lesson 2</span>From Distances to Variables</h2>
+  <p>A polynomial in $R$ itself would blow up at large distance. MB-nrg models use one of these forms, all of which vanish as $R\to\infty$ [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>, <a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]:</p>
+  $$
+  \xi = e^{-kR}, \qquad \xi = e^{-k(R-d_0)}, \qquad \xi = \frac{e^{-kR}}{R}, \qquad \xi = \frac{e^{-k(R-d_0)}}{R}.
+  $$
+  <p>Pairs of the same type (say, all intermolecular O–H pairs) share the same $k$ and $d_0$; otherwise the symmetry would be lost. These are the few <em>nonlinear</em> parameters of the model.</p>
+  <h3>The sites of MB-pol</h3>
+  <p>For the two-body term MB-pol adds two <strong>lone-pair sites</strong> L1, L2 to O, H1 and H2 of each molecule [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>]:</p>
+  $$
+  \mathbf r_{L1,L2} = \mathbf r_O + \tfrac12\gamma_\parallel(\mathbf r_{OH1}+\mathbf r_{OH2}) \pm \gamma_\perp\,(\mathbf r_{OH1}\times\mathbf r_{OH2}),
+  $$
+  <p>with $\gamma_\parallel = -0.0972$ and $\gamma_\perp = 0.0986$ Å⁻¹. They sit behind the oxygen, above and below the molecular plane. They carry no charge. Their only job is to give the polynomial variables that are sensitive to the direction from which a hydrogen bond arrives.</p>
+  <p>That gives 31 variables for a dimer:</p>
+  <table>
+    <thead><tr><th>Distances</th><th class="num">Number</th><th>Form</th></tr></thead>
+    <tbody>
+      <tr><td>Inside each molecule: H–H, O–H</td><td class="num">6</td><td>exponential</td></tr>
+      <tr><td>Between molecules: H–H, O–H, O–O</td><td class="num">9</td><td>exponential $/\,R$</td></tr>
+      <tr><td>Between molecules: L–H, L–O, L–L</td><td class="num">16</td><td>exponential</td></tr>
+    </tbody>
+  </table>
+  <p>The three-body term uses only the real atoms: 9 atoms, 36 distances, all of the form $e^{-k(R-d_0)}$ [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>].</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Symmetrised monomials"><span class="lesson-num">Lesson 3</span>Symmetrised Monomials</h2>
+  <p>Start with the smallest case, one water molecule. The variables are $\xi_1$ (O–H1), $\xi_2$ (O–H2) and $\xi_3$ (H–H). Swapping the hydrogens exchanges $\xi_1\leftrightarrow\xi_2$ and leaves $\xi_3$ alone.</p>
+  <p>The monomial $\xi_1$ alone is not allowed: it treats H1 as special. Apply every relabelling and add up the results:</p>
+  $$
+  \eta = \hat{\mathcal P}\big[\xi_1\big] = \xi_1 + \xi_2, \qquad
+  \hat{\mathcal P}\big[\xi_1^2\,\xi_3\big] = \xi_1^2\xi_3 + \xi_2^2\xi_3, \qquad
+  \hat{\mathcal P}\big[\xi_1\xi_2\big] = \xi_1\xi_2 .
+  $$
+  <p>Each $\eta_l$ is invariant, so any linear combination is invariant. Use the panel to list all of them up to a chosen degree, and to see what goes wrong without symmetrisation.</p>
+  <div id="lab-sym"></div>
+  <h3>Where do 1153 terms come from?</h3>
+  <p>For the dimer with lone pairs the relabelling group has 32 elements (two H swaps, two L swaps, one molecule swap). We counted the invariant monomials of 31 variables under this group, discarding those that contain only <em>intramolecular</em> variables, since they would not vanish when the molecules separate:</p>
+  <table>
+    <thead><tr><th>Degree</th><th class="num">All invariant monomials</th><th class="num">With at least one intermolecular variable</th><th class="num">Used in MB-pol [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>]</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td class="num">8</td><td class="num">6</td><td class="num">6</td></tr>
+      <tr><td>2</td><td class="num">70</td><td class="num">63</td><td class="num">63</td></tr>
+      <tr><td>3</td><td class="num">505</td><td class="num">491</td><td class="num">491</td></tr>
+      <tr><td>4</td><td class="num">3260</td><td class="num">3229</td><td class="num">593</td></tr>
+      <tr><td><strong>Sum</strong></td><td class="num"></td><td class="num"></td><td class="num"><strong>1153</strong></td></tr>
+    </tbody>
+  </table>
+  <p>Up to degree 3, MB-pol keeps everything. At degree 4 the full set would be expensive and hard to determine, so only terms that are quadratic in the intramolecular variables are kept. The number of terms explodes with the number of atoms and with the degree. This <strong>is</strong> the main limitation of PIPs, and the reason they are used for small $n$-mers and not for a whole liquid.</p>
+  <div class="quiz" data-answer="2">
+    <p class="q">Why can a PIP not contain the monomial $\xi_1^2\xi_2$ alone, for the O–H variables of one molecule?</p>
+    <ol class="choices">
+      <li>Its degree is odd.</li>
+      <li>Swapping the hydrogens turns it into $\xi_1\xi_2^2$, a different value; only their sum is invariant.</li>
+      <li>It does not vanish at large distance.</li>
+    </ol>
+    <div class="explain">$\hat{\mathcal P}[\xi_1^2\xi_2] = \xi_1^2\xi_2 + \xi_1\xi_2^2$ is allowed, with one common coefficient.</div>
+  </div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Switching functions"><span class="lesson-num">Lesson 4</span>Switching Functions: Handing Over to the Physics</h2>
+  <p>The polynomial must be exactly zero at long range, with a smooth derivative (otherwise MD does not conserve energy). MB-pol multiplies it by a cosine switch of the O–O distance [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>, <a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]:</p>
+  $$
+  s(t) = \begin{cases} 1 & t<0 \\ \tfrac12\left[1+\cos(\pi t)\right] = \cos^2(\pi t/2) & 0\le t<1 \\ 0 & t\ge1 \end{cases}
+  $$
+  $$
+  V^{2B}_\text{ML} = s\!\left(\frac{R_{OO}-4.5}{6.5-4.5}\right) V^{2B}_\text{PIP}, \qquad
+  V^{3B}_\text{ML} = \big[s_{ab}s_{ac}+s_{ab}s_{bc}+s_{ac}s_{bc}\big]\,V^{3B}_\text{PIP}, \quad s_{ab}=s\!\left(\frac{R_{ab}}{4.5}\right)
+  $$
+  <p>(distances in Å). The three-body switch deserves a second look. Each product needs <em>two</em> short distances, so the sum is non-zero as long as at least one molecule is close to both others. It goes to zero when any one molecule leaves. A chain A–B–C keeps its three-body correction even if A and C are far apart.</p>
+  <div class="callout warn">
+    <div class="callout-title">Different numbers in the literature</div>
+    <p>The first MB-pol paper used 5.5 and 7.5 Å and a cubic switch for the two-body term [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>]. The second paper replaced them by the cosine and 4.5/6.5 Å [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>], and these are the values in MBX. This is why <code>twobody_cutoff: 6.5</code> and <code>threebody_cutoff: 4.5</code> are the right settings for water in 12.6.</p>
+  </div>
+  <div id="lab-sw"></div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Holes"><span class="lesson-num">Lesson 5</span>When Polynomials Hallucinate: Holes</h2>
+  <p>A polynomial is reliable where it was trained. Outside, nothing constrains it: large positive and negative terms that cancelled in the training region stop cancelling. The energy may plunge to large negative values. Such a region is called a <strong>hole</strong>; an atom that falls in never comes out, and the simulation crashes [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</p>
+  <p>Here is a real one. Take the MB-pol dimer and pull the hydrogen-bonded H along its O–H bond towards the acceptor O.</p>
+  <div id="lab-hole"></div>
+  <p>The total energy climbs to a barrier of about 62 kcal/mol at a displacement of 0.8 Å and then falls without limit. Two culprits show up in turn:</p>
+  <ol>
+    <li><strong>Undamped dispersion.</strong> From about 0.6 Å onwards $-C_6/r^6$ grows rapidly and is not damped (12.2, Lesson 4). It opens the hole.</li>
+    <li><strong>The polynomial itself.</strong> From about 1.3 Å the PIP also turns negative and then dominates. This is true extrapolation failure.</li>
+  </ol>
+  <p>Is this a problem in practice? At ambient conditions, no: 62 kcal/mol is about 100 $k_BT$, and MB-pol simulations of water, ice and vapour run without trouble. Under extreme conditions, yes. At 600 K the liquid simulated with MB-pol became unstable between about 17,000 and 34,000 atm [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="PIFS"><span class="lesson-num">Lesson 6</span>PIFS: a Fourier Series Instead of a Polynomial</h2>
+  <p>Zhu and Paesani write both models in one form [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]:</p>
+  $$
+  V = \sum_l c_l\,\eta_l, \qquad \eta_l = \hat{\mathcal P}\Big[\prod_i \Xi(\xi_i, d_{li})\Big], \qquad \xi = e^{-kR}\in(0,1],
+  $$
+  <p>where $d_{li}$ is the degree of variable $i$ in term $l$. Everything from Lessons 1–4 stays. Only the one-variable basis function $\Xi$ changes:</p>
+  $$
+  \Xi_\text{PIP}(\xi,d) = \xi^{d}
+  \qquad\longrightarrow\qquad
+  \Xi_\text{PIFS}(\xi,d) = \begin{cases} 1 & d=0\\ \sin(d\pi\xi) & d\ge1\end{cases}
+  $$
+  <p>A PIP is a truncated Taylor series around $\xi=0$. A PIFS is a truncated Fourier (sine) series on $[0,1]$. Three consequences:</p>
+  <table>
+    <thead><tr><th></th><th>PIP, $\xi^d$</th><th>PIFS, $\sin(d\pi\xi)$</th></tr></thead>
+    <tbody>
+      <tr><td>Basis functions look…</td><td>very similar to each other (all rise towards $\xi=1$)</td><td>very different (orthogonal waves)</td></tr>
+      <tr><td>Coefficients</td><td>large, with cancellations</td><td>small</td></tr>
+      <tr><td>Regularisation</td><td>strong regularisation costs accuracy</td><td>tolerates stronger regularisation</td></tr>
+      <tr><td>Contact limit $\xi\to1$ ($R\to0$)</td><td>every function is at its maximum</td><td>every function goes to zero</td></tr>
+      <tr><td>On unfamiliar structures</td><td>may hallucinate</td><td>tends to stay near zero</td></tr>
+    </tbody>
+  </table>
+  <p>Small coefficients matter because the sum is then <em>bounded</em>: $|V|\le\sum_l|c_l|\,|\eta_l|$, and each sine is at most 1.</p>
+  <h3>But then who provides the wall?</h3>
+  <p>A learned part that stays near zero on unfamiliar structures leaves the baseline in charge there. So the baseline must be safe on its own. MB-pol(PIFS) therefore also changes the physics [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]:</p>
+  <ul>
+    <li>the dispersion is properly damped ($\delta = 3.65/4.45/5.70$ Å⁻¹ for OO/OH/HH);</li>
+    <li>a <strong>Born–Mayer repulsion</strong> $V_\text{rep} = \sum_{ij}A_{ij}e^{-b_{ij}R_{ij}}$ is added to the two-body baseline, a simple exponential wall that is always positive.</li>
+  </ul>
+  $$
+  V^{2B} = V_\text{ML}^{2B} + V_\text{coul}^{2B} + V_\text{disp}^{2B} + V_\text{rep}^{2B}
+  $$
+  <table>
+    <thead><tr><th>Pair</th><th class="num">$A$ (kcal/mol)</th><th class="num">$b$ (Å⁻¹)</th></tr></thead>
+    <tbody>
+      <tr><td>O–O</td><td class="num">8210.6</td><td class="num">2.995</td></tr>
+      <tr><td>O–H</td><td class="num">5417.0</td><td class="num">3.980</td></tr>
+      <tr><td>H–H</td><td class="num">920.8</td><td class="num">3.526</td></tr>
+    </tbody>
+  </table>
+  <p>The last panel lets you test both changes separately, in one dimension: fit the dimer remainder along the O···O line with either basis, on either baseline, and look at what happens below the shortest training distance.</p>
+  <div id="lab-fit"></div>
+  <p>The result for the full model: RMS errors of 0.072 kcal/mol (two-body) and 0.062 kcal/mol (three-body) on the training sets; the 600 K liquid stable up to 208,429 atm; ice VII stable to 500,000 atm; and liquid-water properties that remain in agreement with MB-pol [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</p>
+  <div class="quiz" data-answer="3">
+    <p class="q">Someone replaces PIP by PIFS in MB-pol but keeps the undamped dispersion and adds no Born–Mayer term. What do you expect at very short O···O distances?</p>
+    <ol class="choices">
+      <li>No hole, because a PIFS cannot hallucinate.</li>
+      <li>A repulsive wall supplied by the sine functions.</li>
+      <li>Still a hole: the learned part fades to about zero and the undamped attraction wins.</li>
+    </ol>
+    <div class="explain">Try it in the panel (PIFS with the original baseline). A well-behaved learned term does not repair a badly behaved baseline. Both must be fixed.</div>
+  </div>
+  <details class="exercise">
+    <summary>Exercise — A PIP for one water molecule in ten lines</summary>
+    <p>Write a function that returns the symmetrised monomials of a water molecule up to degree $D$ for given $\xi_1,\xi_2,\xi_3$, and check the invariance numerically.</p>
+    <details class="reveal">
+      <summary>Solution</summary>
+      <pre><code class="language-python">import numpy as np
+
+def pip_monomer(x1, x2, x3, D, basis=lambda x, d: x**d):
+    eta = []
+    for total in range(1, D + 1):
+        for a in range(total + 1):
+            for b in range(a + 1):            # b <= a: each symmetric pair once
+                c = total - a - b
+                if c < 0:
+                    continue
+                m = basis(x1, a) * basis(x2, b)
+                if a != b:
+                    m = m + basis(x1, b) * basis(x2, a)
+                eta.append(m * basis(x3, c))
+    return np.array(eta)
+
+x = (0.40, 0.35, 0.22)
+print(len(pip_monomer(*x, D=4)))                                                # 21
+print(np.allclose(pip_monomer(*x, 4), pip_monomer(x[1], x[0], x[2], 4)))        # True
+
+sine = lambda x, d: 1.0 if d == 0 else np.sin(d * np.pi * x)                    # PIFS: change one line
+print(np.allclose(pip_monomer(*x, 4, sine), pip_monomer(x[1], x[0], x[2], 4, sine)))   # True
+</code></pre>
+      <p>21 = 2 + 4 + 6 + 9, the same counts as in the symmetrisation panel.</p>
+    </details>
+  </details>
+</section>
+
+<section class="step">
+  <div class="takeaways">
+    <h2 data-toc="Key takeaways">📝 Key Takeaways</h2>
+    <ul>
+      <li>PIP = distances → decaying variables $\xi$ → symmetrised monomials $\eta_l$ → linear combination.</li>
+      <li>The symmetry is exact by construction; MB-pol’s 6 + 63 + 491 + 593 = 1153 two-body terms follow from counting invariants.</li>
+      <li>Cosine switches turn the learned part off at 4.5–6.5 Å (two-body) and 4.5 Å (three-body).</li>
+      <li>PIPs can produce holes outside the training data; in MB-pol, undamped dispersion and the polynomial both contribute.</li>
+      <li>PIFS replaces $\xi^d$ by $\sin(d\pi\xi)$. Together with a damped, repulsive baseline it stays stable under extreme conditions.</li>
+    </ul>
+  </div>
+  <h3>References</h3>
+  <ol class="refs">
+    <li id="ref-1">[1] B. J. Braams, J. M. Bowman, “Permutationally invariant potential energy surfaces in high dimensionality”, <em>Int. Rev. Phys. Chem.</em> <strong>28</strong>, 577 (2009). <a href="https://doi.org/10.1080/01442350903234923" target="_blank" rel="noopener">doi:10.1080/01442350903234923</a></li>
+    <li id="ref-2">[2] M. Riera et al., “MBX: a many-body energy and force calculator for data-driven many-body simulations”, <em>J. Chem. Phys.</em> <strong>159</strong>, 054802 (2023). <a href="https://doi.org/10.1063/5.0156036" target="_blank" rel="noopener">doi:10.1063/5.0156036</a></li>
+    <li id="ref-3">[3] E. F. Bull-Vulpe, M. Riera, A. W. Götz, F. Paesani, “MB-Fit: software infrastructure for data-driven many-body potential energy functions”, <em>J. Chem. Phys.</em> <strong>155</strong>, 124801 (2021). <a href="https://doi.org/10.1063/5.0063198" target="_blank" rel="noopener">doi:10.1063/5.0063198</a></li>
+    <li id="ref-4">[4] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
+    <li id="ref-5">[5] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
+    <li id="ref-6">[6] X. Zhu, F. Paesani, “Permutationally invariant Fourier series for accurate and robust data-driven many-body potentials”, <em>J. Chem. Theory Comput.</em> <strong>21</strong>, 6950 (2025). <a href="https://doi.org/10.1021/acs.jctc.5c00407" target="_blank" rel="noopener">doi:10.1021/acs.jctc.5c00407</a></li>
+  </ol>
+  <h3>What to study next</h3>
+  <p><a href="11d-mbnrg-fitting.html">Module 12.4</a>: where the training data come from, how the coefficients are determined, and how the finished model is assembled.</p>
+</section>
+</article>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="assets/js/physics.js"></script>
+<script src="assets/js/core.js"></script>
+<script src="assets/js/mbpol.js"></script>
+<script>
+(function () {
+  "use strict";
+  const M = window.MBP;
+
+  // ---------------------------------------------------------------- symmetrised monomials of one water molecule
+  const SUP = ["", "", "²", "³", "⁴", "⁵", "⁶"], pw = (s, d) => (d === 0 ? "" : s + SUP[d]);
+  function monos(D) { const L = []; for (let t = 1; t <= D; t++) for (let a = 0; a <= t; a++) for (let b = 0; b <= a; b++) { const c = t - a - b; if (c >= 0) L.push([a, b, c]); } return L; }
+  const val = (m, x) => { const [a, b, c] = m, f = (p, q) => x[0] ** p * x[1] ** q; return (f(a, b) + (a !== b ? f(b, a) : 0)) * x[2] ** c; };
+  MD.lab("#lab-sym", {
+    title: "Build a PIP for one water molecule",
+    intro: "<p>$\\xi_1$ and $\\xi_2$ belong to the two O–H bonds, $\\xi_3$ to H···H, all with $\\xi=e^{-kR}$ and $k=1$ Å⁻¹. Stretch one bond, then swap the hydrogens.</p>",
+    controls: [
+      { type: "range", id: "D", label: "Highest degree", min: 1, max: 6, step: 1, value: 3 },
+      { type: "range", id: "r1", label: "O–H1 length (Å)", min: 0.8, max: 1.4, step: 0.01, value: 1.1, fmt: (v) => v.toFixed(2) },
+      { type: "range", id: "r2", label: "O–H2 length (Å)", min: 0.8, max: 1.4, step: 0.01, value: 0.96, fmt: (v) => v.toFixed(2) },
+    ],
+    cols: 1, panels: [{ id: "ro", kind: "readouts" }, { id: "li", kind: "html" }],
+    run(p, lab) {
+      const L = monos(p.D), c = Math.cos((104.5 * Math.PI) / 180), hh = Math.sqrt(p.r1 ** 2 + p.r2 ** 2 - 2 * p.r1 * p.r2 * c), x = [Math.exp(-p.r1), Math.exp(-p.r2), Math.exp(-hh)], y = [x[1], x[0], x[2]];
+      const raw = (m, z) => z[0] ** m[0] * z[1] ** m[1] * z[2] ** m[2], cf = L.map((_, i) => Math.cos(1 + i)), S = (f, z) => L.reduce((s, m, i) => s + cf[i] * f(m, z), 0);
+      const cnt = []; for (let d = 1; d <= p.D; d++) cnt.push(L.filter((m) => m[0] + m[1] + m[2] === d).length);
+      lab.readouts("ro", [
+        { k: "Symmetrised monomials, degree 1, 2, …", v: `${cnt.join(" + ")} = ${L.length}` },
+        { k: "PIP: before / after swapping H1 and H2", v: `${S(val, x).toFixed(6)} / ${S(val, y).toFixed(6)}`, cls: "good" },
+        { k: "Same coefficients, no symmetrisation", v: `${S(raw, x).toFixed(6)} / ${S(raw, y).toFixed(6)}` },
+      ]);
+      const name = ([a, b, c]) => { const t = (p, q) => pw("ξ₁", p) + pw("ξ₂", q) + pw("ξ₃", c); return a !== b ? `${t(a, b)} + ${t(b, a)}` : t(a, b); };
+      lab.panel("li").innerHTML = `<div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th class="num">l</th><th>η<sub>l</sub></th><th class="num">value now</th></tr></thead><tbody>${L.map((m, i) => `<tr><td class="num">${i + 1}</td><td>${name(m)}</td><td class="num">${val(m, x).toFixed(5)}</td></tr>`).join("")}</tbody></table></div>`;
+    },
+    foot: "<p><strong>What to try.</strong> With unequal bonds the unsymmetrised sum changes when the labels are swapped, which would be an unphysical jump in energy. The PIP does not. The coefficients here are arbitrary numbers; the invariance holds for any choice. Watch how the number of terms grows with the degree, even for three atoms.</p>",
+  });
+
+  // ---------------------------------------------------------------- switching functions
+  MD.lab("#lab-sw", {
+    title: "The switches acting on the real MB-pol polynomials",
+    intro: "<p>Left: the two-body polynomial along the dimer O···O scan, with and without its switch. Right: the three-body energy of the cyclic trimer when it is expanded uniformly. Stored values from our evaluation of MB-pol.</p>",
+    controls: [{ type: "range", id: "R", label: "Mark the distance (Å)", min: 2.5, max: 7, step: 0.05, value: 4.5, fmt: (v) => v.toFixed(2) }, { type: "check", id: "zoom", label: "Zoom in on small energies", value: true }],
+    cols: 2, panels: [{ id: "a", kind: "plot" }, { id: "b", kind: "plot" }, { id: "ro", kind: "readouts", span: true }],
+    run(p, lab) {
+      const S = M.DATA.dimer.scan.filter((s) => s[0] >= 2.4 && s[0] <= 8), T = M.DATA.trimer.scan, mark = [{ type: "line", x0: p.R, x1: p.R, yref: "paper", y0: 0, y1: 1, line: { color: "ink", dash: "dot", width: 1.2 } }];
+      lab.plot("a", [
+        { x: S.map((s) => s[0]), y: S.map((s) => s[2]), name: "polynomial alone", color: "s4", mode: "lines", line: { dash: "dash" } }, { x: S.map((s) => s[0]), y: S.map((s) => s[1]), name: "switch × polynomial", color: "s1", mode: "lines", line: { width: 3 } },
+        { x: S.map((s) => s[0]), y: S.map((s) => M.s2(s[0])), name: "switch s₂ (right axis)", color: "s3", mode: "lines", yaxis: "y2" },
+      ], { xaxis: { title: { text: "O···O (Å)" } }, yaxis: { title: { text: "kcal/mol" }, range: p.zoom ? [-0.1, 0.4] : [-2, 32] }, yaxis2: { overlaying: "y", side: "right", range: p.zoom ? [-0.275, 1.1] : [-0.069, 1.1], showgrid: false, title: { text: "" } }, shapes: mark, title: { text: "Two-body" }, margin: { t: 84, r: 40 } });
+      lab.plot("b", [
+        { x: T.map((t) => t[0]), y: T.map((t) => t[2]), name: "3B induction (physics)", color: "s2", mode: "lines" }, { x: T.map((t) => t[0]), y: T.map((t) => t[3]), name: "3B polynomial", color: "s1", mode: "lines", line: { width: 3 } }, { x: T.map((t) => t[0]), y: T.map((t) => t[2] + t[3]), name: "total 3B", color: "ink", mode: "lines", line: { dash: "dash" } },
+      ], { xaxis: { title: { text: "O···O (Å)" }, range: [2.4, 5] }, yaxis: { title: { text: "kcal/mol" }, range: p.zoom ? [-3, 0.5] : [-8.5, 1] }, shapes: p.R <= 5 ? mark : [], title: { text: "Three-body, cyclic trimer" }, margin: { t: 84 } });
+      lab.readouts("ro", [{ k: `s₂ at ${p.R.toFixed(2)} Å`, v: M.s2(p.R).toFixed(3) }, { k: "3B switch, equilateral triangle", v: M.s3(p.R, p.R, p.R).toFixed(3) }, { k: "3B switch, linear chain (A–C twice as far)", v: M.s3(p.R, 2 * p.R, p.R).toFixed(3) }]);
+    },
+    foot: "<p><strong>What to try.</strong> Without its switch the polynomial does not vanish at 8 Å; it wanders at the level of 0.04 kcal/mol, because no training data hold it there. The switch removes that noise. In the right panel the learned three-body part is small everywhere and gone well before 4.5 Å, while the induction goes on.</p>",
+  });
+
+  // ---------------------------------------------------------------- the hole
+  const H = M.DATA.hole;
+  MD.lab("#lab-hole", {
+    title: "A real hole in MB-pol: moving H towards the neighbouring O",
+    intro: "<p>MB-pol energy of the water dimer when the donor hydrogen is displaced by Δx along its O–H bond, all other atoms fixed. Same idea as the distortion scans of Zhu and Paesani. Stored values from our evaluation of the original MB-pol.</p>",
+    controls: [{ type: "range", id: "x", label: "Plot up to Δx (Å)", min: 0.5, max: 1.7, step: 0.05, value: 1.2, fmt: (v) => v.toFixed(2) }, { type: "check", id: "parts", label: "Show the separate terms", value: true }],
+    cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
+    run(p, lab) {
+      const D = H.filter((h) => h[0] <= p.x + 1e-9 && h[0] >= -0.2), x = D.map((h) => h[0]), tot = D.map((h) => h[2] + h[3] + h[4] + h[5]), last = D[D.length - 1], tr = [];
+      if (p.parts) [["monomer distortion", 2, "s3"], ["2B polynomial", 3, "s1"], ["dispersion", 4, "s4"], ["electrostatics + induction", 5, "s5"]].forEach(([n, i, c]) => tr.push({ x, y: D.map((h) => h[i]), name: n, color: c, mode: "lines" }));
+      tr.push({ x, y: tot, name: "MB-pol total", color: "ink", mode: "lines", line: { width: 3.4 } });
+      lab.plot("pl", tr, { xaxis: { title: { text: "displacement Δx of the hydrogen (Å)" } }, yaxis: { title: { text: "energy (kcal/mol)" }, zeroline: true }, title: { text: "Barrier, then collapse" }, margin: { t: 84 } });
+      const m = Math.max(...tot.filter((_, i) => x[i] >= 0));
+      lab.readouts("ro", [{ k: "Highest point beyond Δx = 0", v: `${m.toFixed(1)} kcal/mol at Δx = ${x[tot.indexOf(m)].toFixed(2)} Å` }, { k: `At Δx = ${last[0].toFixed(2)} Å`, v: `H···O distance ${last[1].toFixed(2)} Å, total ${tot[tot.length - 1].toFixed(0)} kcal/mol` }, { k: "of which dispersion / polynomial", v: `${last[4].toFixed(0)} / ${last[3].toFixed(0)} kcal/mol` }]);
+    },
+    foot: "<p><strong>What to try.</strong> Drag the limit from 0.8 to 1.7 Å and watch which term is responsible. Up to 1.3 Å the collapse is caused by dispersion alone; the polynomial is still positive. Beyond, both plunge.</p>",
+  });
+
+  // ---------------------------------------------------------------- PIP vs PIFS fit in one dimension
+  const SC = M.DATA.dimer.scan.filter((s) => s[0] <= 6.5).map((s) => {
+    const m = M.dimerAt(s[0]), e = M.elec(m), el = e.perm + e.ind, d0 = M.disp(m[0].w, m[1].w, "mbpol");
+    return { R: s[0], E: el + d0 + s[1], old: el + d0, new: el + M.disp(m[0].w, m[1].w, "pifs") + M.bornMayer(m[0].w, m[1].w) };
+  });
+  function fit(kind, base, p) {
+    const phi = (x) => Array.from({ length: p.deg }, (_, i) => (kind === "pip" ? x ** (i + 1) : Math.sin((i + 1) * Math.PI * x))), G = 10 ** p.g, n = p.deg;
+    const X = SC.map((s) => phi(Math.exp(-p.k * s.R)).map((v) => v * M.s2(s.R))), tr = SC.map((s) => s.R >= p.Rt - 1e-9), emin = Math.min(...SC.map((s) => s.E));
+    const A = Array.from({ length: n }, () => new Array(n).fill(0)), b = new Array(n).fill(0);
+    SC.forEach((s, i) => { if (!tr[i]) return; const w = (25 / (s.E - emin + 25)) ** 2, y = s.E - s[base]; for (let j = 0; j < n; j++) { b[j] += w * X[i][j] * y; for (let k = 0; k < n; k++) A[j][k] += w * X[i][j] * X[i][k]; } });
+    for (let j = 0; j < n; j++) A[j][j] += G * G;
+    const c = Array.from(M.solve(A, b)), y = X.map((r) => r.reduce((s, v, j) => s + v * c[j], 0)); let e2 = 0, m = 0;
+    SC.forEach((s, i) => { if (tr[i]) { e2 += (y[i] + s[base] - s.E) ** 2; m++; } });
+    return { tot: y.map((v, i) => v + SC[i][base]), rmse: Math.sqrt(e2 / m), rms: Math.sqrt(c.reduce((s, v) => s + v * v, 0) / n) };
+  }
+  MD.lab("#lab-fit", {
+    title: "PIP or PIFS, old or new baseline: a one-dimensional experiment",
+    intro: "<p>The learned term is fitted to the dimer remainder along the O···O line, with one variable $\\xi=e^{-kR}$, energy weights and ridge regularisation as in MB-pol. Data below the shortest training distance are hidden from the fit (shaded region). This is a teaching model of our own: 1 variable instead of 31.</p>",
+    controls: [
+      { type: "select", id: "base", label: "Physics baseline", value: "old", options: [{ value: "old", label: "original MB-pol (undamped dispersion)" }, { value: "new", label: "PIFS baseline (damped + Born–Mayer)" }] },
+      { type: "range", id: "Rt", label: "Shortest training distance (Å)", min: 2.2, max: 2.8, step: 0.1, value: 2.4, fmt: (v) => v.toFixed(1) },
+      { type: "range", id: "deg", label: "Number of basis functions", min: 2, max: 8, step: 1, value: 4 },
+      { type: "range", id: "k", label: "k in ξ = exp(−kR) (Å⁻¹)", min: 0.3, max: 1.4, step: 0.1, value: 0.8 },
+      { type: "range", id: "g", label: "Regularisation Γ", min: -6, max: 0, step: 0.5, value: -3, fmt: (v) => `10^${v}` },
+    ],
+    cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
+    run(p, lab) {
+      const R = SC.map((s) => s.R), a = fit("pip", p.base, p), b = fit("pifs", p.base, p), near = (y, r) => y[R.findIndex((x) => Math.abs(x - r) < 1e-6)];
+      lab.plot("pl", [
+        { x: R.filter((r) => r >= p.Rt - 1e-9), y: SC.filter((s) => s.R >= p.Rt - 1e-9).map((s) => s.E), name: "training data", mode: "markers", marker: { size: 6, color: "ink" } },
+        { x: R, y: SC.map((s) => s[p.base]), name: "baseline alone", color: "s4", mode: "lines", line: { dash: "dot" } }, { x: R, y: a.tot, name: "baseline + PIP", color: "s2", mode: "lines", line: { width: 3 } }, { x: R, y: b.tot, name: "baseline + PIFS", color: "s1", mode: "lines", line: { width: 3 } },
+      ], { xaxis: { title: { text: "O···O distance (Å)" }, range: [1.5, 4.5] }, yaxis: { title: { text: "two-body energy (kcal/mol)" }, range: [-60, 60], zeroline: true }, title: { text: "Fit and extrapolation" }, margin: { t: 84 }, shapes: [{ type: "rect", x0: 1.5, x1: p.Rt, yref: "paper", y0: 0, y1: 1, fillcolor: "s3", line: { width: 0 } }] });
+      const w = (y) => { const v = near(y, 1.5); return `${v.toFixed(0)} kcal/mol ${v > 0 ? "(wall)" : "(hole)"}`; };
+      lab.readouts("ro", [{ k: "RMS error on training data, PIP / PIFS", v: `${a.rmse.toFixed(3)} / ${b.rmse.toFixed(3)} kcal/mol` }, { k: "RMS size of the coefficients, PIP / PIFS", v: `${a.rms.toExponential(1)} / ${b.rms.toExponential(1)}` }, { k: "Energy at 1.5 Å, PIP", v: w(a.tot) }, { k: "Energy at 1.5 Å, PIFS", v: w(b.tot) }]);
+    },
+    foot: "<p><strong>What to try.</strong> (1) With the default settings the PIFS fits the data much better than the PIP with the same number of functions and smaller coefficients. But <em>both</em> end in a hole, because the undamped dispersion wins at short range. (2) Switch to the PIFS baseline. Now both have a wall, the remainder to be learned is small, and both fits are good. (3) Lower Γ to 10⁻⁶ for the original baseline: the PIP catches up in accuracy, at the price of much larger coefficients. In 31 dimensions such large, cancelling coefficients are what makes a PIP hallucinate.</p>",
+  });
+})();
+</script>
+</body>
+</html>

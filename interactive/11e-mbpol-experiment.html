@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module 12.5 — MB-pol versus Experiment · MD Tutorial</title>
+<meta name="description" content="What MB-pol reproduces, from the dimer spectrum and virial coefficients to the liquid, the critical point and the phase diagram of ice, and where it falls short.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("md-theme");if(t)document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}</script>
+<style>
+  /* page-local */
+  .lab select { max-width: 100%; }
+  .lab .lab-stage > * { min-width: 0; }
+  ol.refs { font-size: 14.5px; color: var(--ink-2); list-style: none; padding-left: 0; }
+  ol.refs li { margin: 0.3rem 0; scroll-margin-top: 5rem; }
+  .lab pre.json { margin: 0; padding: 0.9rem 1rem; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+</style>
+</head>
+<body data-module="11e">
+<main id="main">
+<article class="content">
+
+<header class="hero step">
+  <div class="eyebrow">Module 12.5 · MB-pol track</div>
+  <h1>MB-pol versus Experiment</h1>
+  <p class="lede">MB-pol was trained on two and three molecules in vacuum. This lesson checks it against measurements it has never seen: spectra of the dimer, gas imperfections, the liquid from supercooled to nearly boiling, the critical point and ice. It also lists what does not match.</p>
+  <div class="meta-row">
+    <span class="chip"><b>Prerequisites</b> 12.1–12.4, Module 10</span>
+    <span class="chip"><b>What you do</b> Compare eight liquid properties with experiment over 120 K; see where quantum nuclei matter</span>
+  </div>
+  <div class="objectives">
+    <h3>What you will learn</h3>
+    <ul>
+      <li>Which experiment tests which term of the many-body expansion.</li>
+      <li>How well MB-pol reproduces gas, liquid and ice, in numbers.</li>
+      <li>Which deviations come from classical nuclei and which from the potential.</li>
+      <li>How to read such comparisons critically, including a published value that was later withdrawn.</li>
+    </ul>
+  </div>
+  <div class="callout tip">
+    <div class="callout-title">Where the numbers come from</div>
+    <p>We did not run these simulations. All values are from the cited papers. “Classical” means classical nuclei (ordinary MD); “quantum” means path-integral simulations (PIMD, Module 10) with the same potential.</p>
+  </div>
+</header>
+
+<section class="lesson step">
+  <h2 data-toc="A ladder of tests"><span class="lesson-num">Lesson 1</span>A Ladder of Tests</h2>
+  <p>The many-body form makes validation systematic. Each experiment is sensitive to certain body orders:</p>
+  <table>
+    <thead><tr><th>Experiment</th><th>Tests</th><th>Outcome for MB-pol</th></tr></thead>
+    <tbody>
+      <tr><td>Vibration–rotation–tunnelling spectrum of (H₂O)₂</td><td>one- and two-body</td><td>most levels within about 1 cm⁻¹ (Lesson 2) [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]</td></tr>
+      <tr><td>Second virial coefficient $B_2(T)$</td><td>two-body</td><td>within experimental uncertainty [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]</td></tr>
+      <tr><td>Third virial coefficient $B_3(T)$</td><td>three-body</td><td>agrees with experiment [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</td></tr>
+      <tr><td>Clusters of 4–6 molecules (against CCSD(T))</td><td>all orders</td><td>total energies within 0.84 kcal/mol, prism below cage by 0.32 (reference 0.29) [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]</td></tr>
+      <tr><td>Liquid, vapour, ice</td><td>everything together, plus sampling and nuclear quantum effects</td><td>Lessons 3–5</td></tr>
+    </tbody>
+  </table>
+  <p>This order matters. If a model gets the liquid right but the dimer wrong, its errors cancel, and they will stop cancelling somewhere else. The authors’ motto is “the right answers for the right reasons” [<a class="citation-ref" href="#ref-4" title="Jump to reference 4">4</a>].</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="The dimer spectrum"><span class="lesson-num">Lesson 2</span>The Dimer: a Test in Wavenumbers</h2>
+  <p>In a cold molecular beam the water dimer vibrates and tunnels between equivalent hydrogen-bond arrangements. The levels are measured with spectroscopic precision, and they can be calculated from the potential by solving the nuclear Schrödinger equation in 12 dimensions. For (H₂O)₂, in cm⁻¹, with tunnelling splittings in parentheses [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]:</p>
+  <table>
+    <thead><tr><th>Level ($K=0$)</th><th class="num">Experiment</th><th class="num">MB-pol</th><th class="num">Difference</th></tr></thead>
+    <tbody>
+      <tr><td>Ground state, upper tunnelling level GS(2)</td><td class="num">11.18 (0.65)</td><td class="num">12.05 (0.69)</td><td class="num">+0.9</td></tr>
+      <tr><td>Donor torsion DT(2)</td><td class="num">64.52 (2.54)</td><td class="num">61.31 (2.54)</td><td class="num">−3.2</td></tr>
+      <tr><td>Acceptor wag AW(1)</td><td class="num">107.93 (2.95)</td><td class="num">108.38 (3.24)</td><td class="num">+0.5</td></tr>
+      <tr><td>Acceptor wag AW(2)</td><td class="num">108.89 (0.02)</td><td class="num">108.87 (0.13)</td><td class="num">−0.0</td></tr>
+      <tr><td>Acceptor twist AT(2)</td><td class="num">120.19 (9.39)</td><td class="num">119.07 (10.15)</td><td class="num">−1.1</td></tr>
+      <tr><td>O–O stretch OO(2)</td><td class="num">153.62 (1.88)</td><td class="num">154.31 (2.41)</td><td class="num">+0.7</td></tr>
+    </tbody>
+  </table>
+  <p>1 cm⁻¹ is 0.003 kcal/mol. The splittings depend exponentially on barrier heights and widths, so they probe the surface far from the minimum. The largest error, 3 cm⁻¹ for the donor torsion, is still about 0.01 kcal/mol.</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="The liquid"><span class="lesson-num">Lesson 3</span>The Liquid from 248 to 368 K</h2>
+  <p>Reddy et al. computed eight properties of the liquid at 1 atm with <em>classical</em> nuclei [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]. Choose one:</p>
+  <div id="lab-T"></div>
+  <p>Read the plots with these comments:</p>
+  <ul>
+    <li><strong>Density.</strong> Within 1 % above 290 K. The model is up to 2 % too dense in the supercooled range. Its density maximum lies near 263 K instead of 277 K.</li>
+    <li><strong>Diffusion.</strong> Within 10 % from 278 to 368 K, and within 1 % at room temperature. The deeply supercooled liquid is too mobile (+37 % at 258 K).</li>
+    <li><strong>Heat of vaporisation.</strong> Follows experiment, about 4 % too high. The quantum value at 298 K is 10.1(4) kcal/mol [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>].</li>
+    <li><strong>Heat capacity.</strong> 28 instead of 18 cal/(mol K). This is no defect of the potential. Classical O–H vibrations take up energy that real, quantum ones cannot at 300 K. With PIMD the experimental value is reproduced [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</li>
+    <li><strong>Dielectric constant.</strong> 68 against 78.5 at 298 K, about 13 % low; partly attributed to classical nuclei [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>].</li>
+    <li><strong>Surface tension.</strong> About 10 % low on average, with visible statistical noise.</li>
+  </ul>
+  <h3>Structure</h3>
+  <table>
+    <thead><tr><th>$g_{OO}(r)$, classical nuclei [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]</th><th class="num">MB-pol, 278 K</th><th class="num">X-ray, 277 K</th><th class="num">MB-pol, 308 K</th><th class="num">X-ray, 307 K</th></tr></thead>
+    <tbody>
+      <tr><td>First peak position (Å)</td><td class="num">2.806</td><td class="num">2.797</td><td class="num">2.818</td><td class="num">2.806</td></tr>
+      <tr><td>First peak height</td><td class="num">2.94</td><td class="num">2.72</td><td class="num">2.68</td><td class="num">2.48</td></tr>
+      <tr><td>Second peak position (Å)</td><td class="num">4.490</td><td class="num">4.516</td><td class="num">4.510</td><td class="num">4.520</td></tr>
+    </tbody>
+  </table>
+  <p>Positions agree to 0.03 Å. The first peak is about 8 % too high with classical nuclei, because the zero-point motion that broadens it is missing.</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Nuclear quantum effects"><span class="lesson-num">Lesson 4</span>Classical or Quantum Nuclei?</h2>
+  <p>Because MB-pol is fitted to the electronic energy only, it contains no hidden quantum corrections. (An empirical model fitted to experiment with classical MD absorbs them into its parameters.) So classical and path-integral simulations with the <em>same</em> potential isolate the nuclear quantum effect:</p>
+  <div id="lab-nqe"></div>
+  <p>For many static properties the effect is a few per cent. It is decisive for the heat capacity and matters for the height of the $g_{OO}$ peak and for the difference between H₂O and D₂O.</p>
+  <div class="callout warn">
+    <div class="callout-title">A correction worth knowing about</div>
+    <p>The first liquid paper reported a classical diffusion coefficient of 0.12 Å²/ps against 0.22 with quantum nuclei, i.e. quantum effects that <em>double</em> the diffusion [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]. Two years later the same group stated that the classical value had been incorrect. The new one is 0.23 ± 0.02 Å²/ps, in agreement with experiment (0.229) [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]. The conclusion changed completely: competing quantum effects (delocalisation weakens some hydrogen bonds, and stretches O–H bonds that strengthen others) nearly cancel for diffusion. The 2014 paper also reports a classical reorientation time $\tau_2$ of 5.3 ps, against 2.3 ps quantum and 2.5 ps in experiment. The later paper does not revisit it, so we do not build an argument on it. An earlier version of this page did use the withdrawn number.</p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="q">Classical MB-pol gives a heat capacity 55 % too high. What is the right conclusion?</p>
+    <ol class="choices">
+      <li>The nuclei must be treated quantum mechanically for this property; the potential may be fine.</li>
+      <li>The two-body polynomial needs more training data.</li>
+      <li>The thermostat is wrong.</li>
+    </ol>
+    <div class="explain">A flexible molecule has high-frequency vibrations ($\hbar\omega\gg k_BT$). Classically each holds about $k_BT$; in reality they are frozen in their ground state and do not contribute to $C_P$.</div>
+  </div>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Vapour, critical point and ice"><span class="lesson-num">Lesson 5</span>Vapour, Critical Point and Ice</h2>
+  <p>Transferability means that one model works in different phases.</p>
+  <h3>Liquid and vapour</h3>
+  <p>Direct-coexistence simulations between 400 and 600 K reproduce the coexisting densities, surface tension, vapour pressure and heat of vaporisation well, with growing deviations near the critical point [<a class="citation-ref" href="#ref-7" title="Jump to reference 7">7</a>].</p>
+  <table>
+    <thead><tr><th>Critical point</th><th class="num">MB-pol</th><th class="num">Experiment</th></tr></thead>
+    <tbody>
+      <tr><td>Temperature (K)</td><td class="num">639 ± 14</td><td class="num">647.1</td></tr>
+      <tr><td>Density (g/cm³)</td><td class="num">0.34 ± 0.03</td><td class="num">0.322</td></tr>
+    </tbody>
+  </table>
+  <h3>Ice</h3>
+  <table>
+    <thead><tr><th>Melting of ice Ih at 1 atm [<a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>]</th><th class="num">$T_m$ (K)</th><th class="num">Heat of fusion (kJ/mol)</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Experiment, H₂O</strong></td><td class="num">273.15</td><td class="num">6.01</td></tr>
+      <tr><td>MB-pol, quantum nuclei</td><td class="num">262.3</td><td class="num">5.83</td></tr>
+      <tr><td>MB-pol, classical nuclei</td><td class="num">266.2</td><td class="num">6.42</td></tr>
+      <tr><td>TIP4P/Ice (fitted to ice)</td><td class="num">269.8</td><td class="num">5.39</td></tr>
+      <tr><td>DFT revPBE0-D3, quantum nuclei</td><td class="num">276</td><td class="num">6.8</td></tr>
+      <tr><td>DFT SCAN (neural network), classical nuclei</td><td class="num">312</td><td class="num">7.6</td></tr>
+    </tbody>
+  </table>
+  <p>MB-pol melts about 11 K too low. That corresponds to a tiny free-energy error of about 0.02 kcal/mol [<a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>]. TIP4P/Ice and revPBE0-D3 are closer for this one number, but look at the heat of fusion, and at the next result.</p>
+  <p><strong>The phase diagram.</strong> Below 1 GPa water has five stable ices in contact or near-contact with the liquid: Ih, II, III, V and VI. MB-pol finds all five stable in the right places, with coexistence lines typically about 10 K off. In that comparison it was the only model with the correct overall shape; the two DFT-based models, for example, do not predict ice III to be stable at all. The authors note that this last failure may partly come from the free-energy method used for those models [<a class="citation-ref" href="#ref-8" title="Jump to reference 8">8</a>].</p>
+  <p><strong>Lattice energies and densities.</strong> For ice Ih: −611 meV against −610 meV per molecule, and 0.921 against 0.920 g/cm³ at 250 K. The largest deviations occur for the high-pressure ice VIII, 2 % in energy and 3 % in density [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>].</p>
+  <h3>Spectra</h3>
+  <p>Infrared and Raman spectra need two more surfaces, for the dipole moment and the polarisability, built with the same many-body recipe. With quantum dynamics the line positions and shapes agree with experiment, apart from details of the O–H stretching band. The calculations also explain the shoulder near 3250 cm⁻¹ as a Fermi resonance between the O–H stretch and the overtone of the bend [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>].</p>
+</section>
+
+<section class="lesson step">
+  <h2 data-toc="Verdict"><span class="lesson-num">Lesson 6</span>Verdict: What It Can and Cannot Match</h2>
+  <table>
+    <thead><tr><th>Matches experiment closely</th><th>Matches only with quantum nuclei</th><th>Known deviations or limits</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Dimer spectrum; second and third virial coefficients; liquid density above 290 K; compressibility; diffusion at and above room temperature; positions of the $g_{OO}$ peaks; critical point; ice lattice energies; shape of the phase diagram</td>
+        <td>Heat capacity; height of the first $g_{OO}$ peak; infrared and Raman band shapes; H₂O/D₂O differences</td>
+        <td>Melting point about 11 K low; density maximum near 263 K (classical); dielectric constant about 13 % low (classical); supercooled liquid too dense and too mobile; no bond breaking or proton transfer; holes under extreme compression (cured in MB-pol(PIFS)); cost</td>
+      </tr>
+    </tbody>
+  </table>
+  <details class="exercise">
+    <summary>Exercise — Is a fitted model better?</summary>
+    <p>For density and diffusion at 298 K, TIP4P/2005 (Module 10) is about as close to experiment as MB-pol, at a small fraction of the cost. Give two situations in which you would still choose MB-pol, and one in which you would not.</p>
+    <details class="reveal">
+      <summary>One possible answer</summary>
+      <p>Choose MB-pol (a) when the environment differs from the bulk liquid (small clusters, vapour, interfaces, ice polymorphs), because a pair model has the average bulk polarisation built in; (b) for vibrational spectra or isotope effects, which need flexible molecules and a potential without hidden quantum corrections. Do not choose it when water is only the solvent in a large, long simulation and a few per cent are irrelevant, or when chemical reactions occur (neither model works then).</p>
+    </details>
+  </details>
+</section>
+
+<section class="step">
+  <div class="takeaways">
+    <h2 data-toc="Key takeaways">📝 Key Takeaways</h2>
+    <ul>
+      <li>Validation climbs the many-body ladder: dimer → virial coefficients → clusters → liquid → ice.</li>
+      <li>With no fit to bulk data, MB-pol reproduces most liquid properties within a few per cent, the critical point within error bars, and the shape of the ice phase diagram.</li>
+      <li>Quantum nuclei are essential for the heat capacity and matter for structure and spectra; diffusion at 298 K is right with either.</li>
+      <li>Its melting point is about 11 K low and it cannot describe reactions.</li>
+    </ul>
+  </div>
+  <h3>References</h3>
+  <ol class="refs">
+    <li id="ref-1">[1] V. Babin, C. Leforestier, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers: dimer potential energy surface, VRT spectrum, and second virial coefficient”, <em>J. Chem. Theory Comput.</em> <strong>9</strong>, 5395 (2013). <a href="https://doi.org/10.1021/ct400863t" target="_blank" rel="noopener">doi:10.1021/ct400863t</a></li>
+    <li id="ref-2">[2] V. Babin, G. R. Medders, F. Paesani, “Development of a ‘first principles’ water potential with flexible monomers. II: trimer potential energy surface, third virial coefficient, and small clusters”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 1599 (2014). <a href="https://doi.org/10.1021/ct500079y" target="_blank" rel="noopener">doi:10.1021/ct500079y</a></li>
+    <li id="ref-3">[3] S. K. Reddy et al., “On the accuracy of the MB-pol many-body potential for water: interaction energies, vibrational frequencies, and classical thermodynamic and dynamical properties from clusters to liquid water and ice”, <em>J. Chem. Phys.</em> <strong>145</strong>, 194504 (2016). <a href="https://doi.org/10.1063/1.4967719" target="_blank" rel="noopener">doi:10.1063/1.4967719</a></li>
+    <li id="ref-4">[4] F. Paesani, “Getting the right answers for the right reasons: toward predictive molecular simulations of water with many-body potential energy functions”, <em>Acc. Chem. Res.</em> <strong>49</strong>, 1844 (2016). <a href="https://doi.org/10.1021/acs.accounts.6b00285" target="_blank" rel="noopener">doi:10.1021/acs.accounts.6b00285</a></li>
+    <li id="ref-5">[5] G. R. Medders, V. Babin, F. Paesani, “Development of a ‘first-principles’ water potential with flexible monomers. III. Liquid phase properties”, <em>J. Chem. Theory Comput.</em> <strong>10</strong>, 2906 (2014). <a href="https://doi.org/10.1021/ct5004115" target="_blank" rel="noopener">doi:10.1021/ct5004115</a></li>
+    <li id="ref-6">[6] E. Palos et al., “Current status of the MB-pol data-driven many-body potential for predictive simulations of water across different phases”, <em>J. Chem. Theory Comput.</em> <strong>20</strong>, 9269 (2024). <a href="https://doi.org/10.1021/acs.jctc.4c01005" target="_blank" rel="noopener">doi:10.1021/acs.jctc.4c01005</a></li>
+    <li id="ref-7">[7] M. A. Muniz et al., “Vapor–liquid equilibrium of water with the MB-pol many-body potential”, <em>J. Chem. Phys.</em> <strong>154</strong>, 164502 (2021). <a href="https://doi.org/10.1063/5.0050068" target="_blank" rel="noopener">doi:10.1063/5.0050068</a></li>
+    <li id="ref-8">[8] S. L. Bore, F. Paesani, “Realistic phase diagram of water from ‘first principles’ data-driven quantum simulations”, <em>Nat. Commun.</em> <strong>14</strong>, 3349 (2023). <a href="https://doi.org/10.1038/s41467-023-38855-1" target="_blank" rel="noopener">doi:10.1038/s41467-023-38855-1</a></li>
+  </ol>
+  <h3>What to study next</h3>
+  <p>Ready to run it? <a href="11f-mbx-ase.html">Module 12.6</a> connects MB-pol to ASE through the MBX library. <a href="12-water-properties.html">Module 11</a> shows how several of these properties are measured, with SPC/E.</p>
+</section>
+</article>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="assets/js/physics.js"></script>
+<script src="assets/js/core.js"></script>
+<script src="assets/js/mbpol.js"></script>
+<script>
+(function () {
+  "use strict";
+  // Reddy et al. 2016, Supporting Information Tables XL and XLI (1 atm, classical nuclei); null = no experimental value listed
+  const T = [248, 258, 268, 278, 288, 298, 308, 318, 328, 338, 348, 368];
+  const D = {
+    rho: { n: "Density", u: "g/cm³", s: [1.011, 1.014, 1.013, 1.012, 1.009, 1.007, 1.003, 0.997, 0.992, 0.986, 0.979, 0.964], e: [0.990, 0.996, 0.999, 1.000, 0.999, 0.997, 0.994, 0.990, 0.986, 0.981, 0.975, 0.962] },
+    D: { n: "Self-diffusion coefficient", u: "Å²/ps", s: [0.049, 0.077, 0.105, 0.140, 0.194, 0.234, 0.297, 0.344, 0.419, 0.482, 0.560, 0.741], e: [0.034, 0.056, 0.089, 0.133, 0.183, 0.236, 0.298, 0.361, 0.428, 0.511, 0.606, 0.811], t: [248.9, 258.8, 267.4, 278.3, 289.2, 299.1, 309.4, 318.2, 326.9, 336.9, 347.4, 368.1] },
+    H: { n: "Enthalpy of vaporisation", u: "kcal/mol", s: [11.68, 11.53, 11.37, 11.22, 11.07, 10.93, 10.79, 10.67, 10.52, 10.39, 10.27, 10.01], e: [11.04, 10.93, 10.83, 10.72, 10.62, 10.51, 10.41, 10.31, 10.21, 10.10, 9.99, 9.77] },
+    cp: { n: "Heat capacity", u: "cal/(mol K)", s: [29.6, 29.2, 29.0, 28.7, 28.4, 28.0, 27.7, 27.4, 27.1, 26.9, 26.9, 27.2], e: [19.4, 18.5, 18.2, 18.1, 18.0, 18.0, 18.0, 18.0, 18.0, 18.0, 18.1, 18.1] },
+    k: { n: "Isothermal compressibility", u: "10⁻⁶/atm", s: [64.8, 55.7, 50.6, 47.8, 46.1, 45.9, 44.5, 45.5, 44.4, 45.4, 46.3, 48.6], e: [null, 60.3, 53.8, 49.8, 47.4, 45.8, 45.0, 44.7, 44.9, 45.4, 46.2, 48.8] },
+    a: { n: "Thermal expansion coefficient", u: "10⁻⁴/K", s: [-3.9, 0.6, 0.6, 1.6, 3.0, 3.7, 6.2, 5.0, 5.5, 7.1, 6.4, 8.0], e: [-9.6, -4.5, -1.7, 0.2, 1.5, 2.6, 3.5, 4.2, 4.9, 5.5, 6.1, 7.2] },
+    eps: { n: "Dielectric constant", u: "", s: [98.1, 90.0, 77.8, 82.2, 73.6, 68.4, 63.9, 70.9, 57.4, 54.4, 57.6, 49.6], e: [99.3, 94.3, 90.0, 86.0, 82.1, 78.5, 75.0, 71.6, 68.4, 65.3, 62.4, 56.9] },
+    g: { n: "Surface tension", u: "mJ/m²", s: [72.21, 70.22, 72.92, 64.43, 64.61, 68.44, 62.37, 61.86, 60.82, 58.21, 55.10, 53.94], e: [79.20, 77.76, 76.36, 74.85, 73.52, 71.96, 70.41, 68.78, 67.09, 65.36, 63.57, 59.88] },
+  };
+  MD.lab("#lab-T", {
+    title: "Eight properties of liquid water at 1 atm: MB-pol (classical nuclei) and experiment",
+    intro: "<p>Simulation points and experimental reference values as tabulated in the Supporting Information of Reddy et al. (2016).</p>",
+    controls: [{ type: "select", id: "q", label: "Property", value: "rho", options: Object.entries(D).map(([value, d]) => ({ value, label: d.n })) }],
+    cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
+    run(p, lab) {
+      const d = D[p.q], ts = d.t || T, dev = d.s.map((s, i) => (d.e[i] === null ? null : (100 * (s - d.e[i])) / Math.abs(d.e[i])));
+      lab.plot("pl", [{ x: T, y: d.e, name: "experiment", color: "ink", mode: "lines", line: { width: 2.5 } }, { x: ts, y: d.s, name: "MB-pol, classical nuclei", color: "s1", mode: "markers", marker: { size: 9 } }], { xaxis: { title: { text: "temperature (K)" } }, yaxis: { title: { text: d.n + (d.u ? ` (${d.u})` : "") } }, title: { text: d.n }, margin: { t: 64 } });
+      const f = (i) => { const x = dev[i]; if (x === null) return "no experimental value listed"; const v = `${d.s[i]} vs ${d.e[i]}`; return p.q === "a" ? v : `${v} (${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1)} %)`; };
+      const v = dev.filter((x) => x !== null).map(Math.abs);
+      lab.readouts("ro", [{ k: "258 K, MB-pol vs experiment", v: f(1) }, { k: "298 K", v: f(5) }, { k: "368 K", v: f(11) }].concat(p.q === "a" ? [] : [{ k: "Mean absolute deviation", v: `${(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)} %` }]));
+    },
+    foot: "<p><strong>What to try.</strong> Compare the shapes, not only the values: the density maximum and the minimum of the compressibility are the famous anomalies of water, and MB-pol has both. The scatter in the dielectric constant and the surface tension is statistical noise; both converge slowly in a simulation (Module 11).</p>",
+  });
+
+  const Q = [
+    { n: "Density, 298 K", c: 1.004, q: 1.001, e: 0.997, u: "g/cm³" }, { n: "Enthalpy of vaporisation", c: 10.9, q: 10.1, e: 10.5176, u: "kcal/mol" }, { n: "Diffusion, 298 K", c: 0.23, q: 0.22, e: 0.23, u: "Å²/ps" },
+    { n: "Melting point, ice Ih", c: 266.2, q: 262.3, e: 273.15, u: "K" }, { n: "Heat of fusion", c: 6.42, q: 5.83, e: 6.01, u: "kJ/mol" }, { n: "Heat capacity, 298 K", c: 28.0, q: null, e: 18.0, u: "cal/(mol K)" },
+  ];
+  MD.lab("#lab-nqe", {
+    title: "The same potential with classical and quantum nuclei",
+    intro: "<p>Simulation divided by experiment (100 % = perfect). Density, vaporisation and the quantum diffusion value: Medders et al. 2014. Classical diffusion and heat capacity: Reddy et al. 2016. Melting: Bore and Paesani 2023.</p>",
+    controls: [{ type: "check", id: "old", label: "Use the withdrawn 2014 classical diffusion value (0.12 Å²/ps)", value: false }],
+    cols: 1, panels: [{ id: "bar", kind: "plot", cls: "tall" }, { id: "ro", kind: "html" }],
+    run(p, lab) {
+      const R = Q.map((r) => (r.n.startsWith("Diff") && p.old ? Object.assign({}, r, { c: 0.12 }) : r)), x = R.map((r) => r.n), pc = (v, e) => (v === null ? null : (100 * v) / e), txt = (a) => a.map((v) => (v === null ? "" : `${v.toFixed(0)} %`)), c = R.map((r) => pc(r.c, r.e)), q = R.map((r) => pc(r.q, r.e));
+      lab.plot("bar", [{ type: "bar", name: "classical nuclei", x, y: c, text: txt(c), textposition: "outside", cliponaxis: false, color: "s2" }, { type: "bar", name: "quantum nuclei", x, y: q, text: txt(q), textposition: "outside", cliponaxis: false, color: "s1" }], {
+        barmode: "group", yaxis: { title: { text: "% of experimental value" }, range: [0, 180] }, title: { text: "Simulation / experiment" }, margin: { t: 64, b: 80 }, shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 100, y1: 100, line: { color: "ink", dash: "dash", width: 1.4 } }],
+      });
+      lab.panel("ro").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Property</th><th class="num">Classical</th><th class="num">Quantum</th><th class="num">Experiment</th></tr></thead><tbody>${R.map((r) => `<tr><td>${r.n} (${r.u})</td><td class="num">${r.c}</td><td class="num">${r.q === null ? "not tabulated here" : r.q}</td><td class="num">${r.e}</td></tr>`).join("")}</tbody></table></div>`;
+    },
+    foot: "<p><strong>What to try.</strong> Tick the box to see how one wrong number would change the story. The heat capacity is the clear case for quantum nuclei; the review of MB-pol reports that path-integral simulations reproduce the experimental value at room temperature, but gives no number, so no bar is drawn.</p>",
+  });
+})();
+</script>
+</body>
+</html>

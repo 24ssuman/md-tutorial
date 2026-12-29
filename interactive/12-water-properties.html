@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Module 12 — Measuring Liquid Water · MD Tutorial</title>
+<title>Module 11 — Measuring Liquid Water · MD Tutorial</title>
 <meta name="description" content="Run SPC/E liquid water with ASE and compute its energy, heat of vaporisation, radial distribution function, diffusion constant, dielectric constant and pressure, then compare each with experiment.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="assets/css/style.css">
@@ -27,7 +27,7 @@
 
 <!-- ================================================================== -->
 <header class="hero step">
-  <div class="eyebrow">Module 12 · Core track</div>
+  <div class="eyebrow">Module 11 · Water track</div>
   <h1>Measuring Liquid Water: Simulation versus Experiment</h1>
   <p class="lede">A water model is only as good as the numbers it produces. In this last module we run a liquid-water simulation with ASE and compute, one by one, the quantities that experiments measure: the energy and heat of vaporisation, the structure, the diffusion constant, the dielectric constant and the pressure, and then we put each next to its experimental value and ask honestly how well it does.</p>
   <div class="meta-row">
@@ -80,7 +80,7 @@
     <li><strong>Remove the thermostat</strong> and run <strong>16 ps in the NVE ensemble</strong> with a 2 fs time step. All properties are computed from this run, as in Rahman’s argon simulation (Module 8): dynamics measured in a thermostat-free run is the cleanest.</li>
   </ol>
   <p>During the run we record, at different intervals: the box dipole every step, the oxygen positions and the energy every 10 fs, $g_\mathrm{OO}$ and the hydrogen-bond count every 40 fs, and the pressure every 200 fs. The pressure of a rigid-molecule system needs the derivative of the energy with respect to the volume. We obtain it numerically by scaling the box and the molecule centres (keeping the molecules rigid) by $1\pm 2\times10^{-4}$ and differentiating the Ewald energy with the reciprocal-lattice set held fixed, so that the energy is a smooth function of the volume.</p>
-  <details class="code-cell"><summary>ASE: the production script (<code>python m12_production.py 125 3000 8000</code>)</summary><pre><code class="language-python">"""Module 12: properties of liquid SPC/E water with ASE (125 molecules, Ewald, 300 K).
+  <details class="code-cell"><summary>ASE: the production script (<code>python m12_production.py 125 3000 8000</code>)</summary><pre><code class="language-python">"""Module 11: properties of liquid SPC/E water with ASE (125 molecules, Ewald, 300 K).
 
 Protocol: minimise -&gt; Langevin equilibration -&gt; NVE production; everything below is computed from the NVE run.
 """
@@ -205,7 +205,7 @@ NVE total-energy drift over 16 ps: +1.2 meV for 125 molecules</pre></details>
   <p>That would be the end of the story for a model that was fitted to the gas as well as the liquid. SPC/E is not: its charges are larger than those of an isolated molecule so that, on average, it imitates a molecule polarised by its neighbours (Module 9). The molecules in a real liquid pay an energy price to be polarised from the gas-phase dipole $\mu_0 = 1.85$ D to the liquid-phase dipole $\mu = 2.35$ D; the simulation never charges that price, so the potential energy is too negative. Berendsen et al. [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>] estimate it as $E_\mathrm{pol} = (\mu-\mu_0)^2 / 2\alpha$ with a polarisability $\alpha = 1.44$ Å³, and subtract it:</p>
   $$ \Delta H_\mathrm{vap} = -\langle U\rangle/N + RT - E_\mathrm{pol}. $$
   <p>Berendsen et al. report the SPC/E polarization correction as <strong>5.22 kJ/mol</strong> [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]; the analysis below uses that published value.</p>
-  <details class="code-cell"><summary>Analysis: all properties from the stored NVE data (<code>python m12_analyse.py m12_out.npz</code>)</summary><pre><code class="language-python">"""Module 12 analysis: turn the NVE trajectory data of m12_production.py into properties of liquid SPC/E water."""
+  <details class="code-cell"><summary>Analysis: all properties from the stored NVE data (<code>python m12_analyse.py m12_out.npz</code>)</summary><pre><code class="language-python">"""Module 11 analysis: turn the NVE trajectory data of m12_production.py into properties of liquid SPC/E water."""
 import json, sys
 import numpy as np
 from ase import units
@@ -376,7 +376,7 @@ pressure at 0.997 g/cm^3: -21 bar  (blocks: 155, 103, -179, -161; sem 87)  -&gt;
     <li><strong>Finite size:</strong> 125 molecules (diffusion, dielectric constant, and every fluctuation property).</li>
     <li><strong>Short runs:</strong> 16 ps (statistical error: the block estimates).</li>
     <li><strong>Technical choices:</strong> cutoffs, the LJ tail correction, the time step, the thermostat.</li>
-    <li><strong>The model itself:</strong> a rigid, non-polarisable model with fixed charges, classical nuclei (Modules 10 and 11). This is the interesting one, and the one that only remains once the others are controlled.</li>
+    <li><strong>The model itself:</strong> a rigid, non-polarisable model with fixed charges, classical nuclei (Modules 10 and 12). This is the interesting one, and the one that only remains once the others are controlled.</li>
   </ol>
 
   <h3>Play along: a small dashboard in your browser</h3>
@@ -406,7 +406,7 @@ pressure at 0.997 g/cm^3: -21 bar  (blocks: 155, 103, -179, -161; sem 87)  -&gt;
 <!-- ================================================================== -->
 <section class="step">
   <hr>
-  <p>End of Module 12, and of the water modules. We ran liquid water and measured it:</p>
+  <p>End of Module 11, and of the water modules. We ran liquid water and measured it:</p>
   <ul>
     <li>Energy and the heat of vaporisation, including the polarisation correction of SPC/E.</li>
     <li>Structure from $g_\mathrm{OO}(r)$; dynamics from the MSD, with the Yeh–Hummer finite-size correction.</li>
@@ -436,7 +436,7 @@ pressure at 0.997 g/cm^3: -21 bar  (blocks: 155, 103, -179, -161; sem 87)  -&gt;
   </ol>
 
   <h3>Where to go from here</h3>
-  <p>You have now followed the whole path of this course: from a single particle in a harmonic well, through sampling and free energies, to a many-molecule liquid and the models that describe it. Natural next steps are the supplements (<a href="s1-choosing-cvs.html">S1: Choosing Good Collective Variables</a>, <a href="s2-wham.html">S2: WHAM walkthrough</a>, <a href="s3-pme.html">S3: Particle Mesh Ewald in detail</a>), a production MD package (GROMACS, OpenMM, LAMMPS) with a water model from Module 10, and the many-body potentials of Module 11 with path-integral dynamics.</p>
+  <p>You have now followed the whole path of this course: from a single particle in a harmonic well, through sampling and free energies, to a many-molecule liquid and the models that describe it. Natural next steps are the supplements (<a href="s1-choosing-cvs.html">S1: Choosing Good Collective Variables</a>, <a href="s2-wham.html">S2: WHAM walkthrough</a>, <a href="s3-pme.html">S3: Particle Mesh Ewald in detail</a>), a production MD package (GROMACS, OpenMM, LAMMPS) with a water model from Module 10, and the many-body potentials of the MB-pol track (<a href="11-mb-pol.html">Modules 12.1 to 12.6</a>) with path-integral dynamics.</p>
 </section>
 
 </article>
