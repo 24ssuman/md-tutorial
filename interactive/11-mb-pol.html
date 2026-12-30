@@ -120,7 +120,7 @@
   <p>This remainder is short-ranged, so it can be cut off; and because $V_\text{elec}$ is solved for all molecules together, the four-, five-, …, $N$-body induction is there without any fit.</p>
 
   <h3>The recipe with real numbers</h3>
-  <p>For the water dimer at its minimum (O···O 2.92 Å), the published MB-pol gives, in kcal/mol:</p>
+  <p>For the water dimer at its minimum (O···O 2.92 Å), MB-pol, evaluated with MBX, gives, in kcal/mol:</p>
   <table>
     <thead><tr><th>Piece</th><th class="num">Energy</th><th>Comment</th></tr></thead>
     <tbody>
@@ -137,14 +137,14 @@
   <table>
     <thead><tr><th>kcal/mol</th><th class="num">2-body, physics</th><th class="num">2-body, MB-pol</th><th class="num">3-body, physics</th><th class="num">3-body, MB-pol</th><th class="num">4-body, physics = MB-pol</th></tr></thead>
     <tbody>
-      <tr><td>Cyclic trimer</td><td class="num">−30.77</td><td class="num">−13.76</td><td class="num">−2.49</td><td class="num">−2.26</td><td class="num">–</td></tr>
-      <tr><td>Cyclic tetramer</td><td class="num">−54.20</td><td class="num">−21.83</td><td class="num">−5.78</td><td class="num">−5.66</td><td class="num">−0.48</td></tr>
+      <tr><td>Cyclic trimer</td><td class="num">−30.74</td><td class="num">−13.75</td><td class="num">−2.48</td><td class="num">−2.26</td><td class="num">–</td></tr>
+      <tr><td>Cyclic tetramer</td><td class="num">−54.21</td><td class="num">−21.83</td><td class="num">−5.78</td><td class="num">−5.66</td><td class="num">−0.48</td></tr>
     </tbody>
   </table>
   <p>Read it from left to right. The two-body physics is far off, so the two-body polynomial does heavy work. The three-body physics is already within about 10 %, so the three-body polynomial is a small correction. At four-body order the original MB-pol has no polynomial at all: the 4-body energy of −0.48 is pure induction, against −0.59 from coupled cluster for the lowest tetramer [<a class="citation-ref" href="#ref-3" title="Jump to reference 3">3</a>]. <strong>The higher the order, the less there is to learn.</strong> That is why the model can stop learning at three molecules.</p>
   <div class="callout deep">
     <div class="callout-title">💡 Where these numbers come from</div>
-    <p>We evaluated the published MB-pol equations and parameters with an independent Python script written for this course (not with MBX). It reproduces the single-molecule reference energy in the MBX documentation to better than 10⁻⁶ eV, and the published MB-pol binding energy of the cyclic trimer, −5488.3 cm⁻¹ [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>], to all printed digits. For the dimer it gives −1735.9 cm⁻¹, against −1734.7 in the first paper [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]; a small shift is expected, because the two-body term was slightly refitted afterwards [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]. The clusters are at their MB-pol minima, so their energies differ a little from the table data in the lab above, which use fixed reference geometries.</p>
+    <p>We calculated them with <strong>MBX</strong> 1.4.2, the Paesani group’s implementation of MB-pol, through its ASE plugin (<a href="11f-mbx-ase.html">12.6</a>). The “physics” columns are runs with both polynomials switched off. At its MB-pol minimum the cyclic trimer is bound by 5488.3 cm⁻¹, the published value [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]. The dimer minimum gives −1736.0 cm⁻¹, against −1734.7 in the first paper [<a class="citation-ref" href="#ref-6" title="Jump to reference 6">6</a>]; a small shift is expected, because the two-body term was slightly refitted afterwards [<a class="citation-ref" href="#ref-5" title="Jump to reference 5">5</a>]. The clusters are at their MB-pol minima (the tetramer ring with its free hydrogens alternately up and down), so their energies differ a little from the table data in the lab above, which use fixed reference geometries. The script is <a href="assets/code/mbx_reference.py" download><code>mbx_reference.py</code></a>.</p>
   </div>
   <div class="quiz" data-answer="3">
     <p class="q">You simulate 256 water molecules with MB-pol. Where does the 10-body energy come from?</p>
