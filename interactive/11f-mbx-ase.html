@@ -359,9 +359,24 @@ if __name__ == "__main__":
   <p>MBX ships an equilibrated box of 256 water molecules (cubic, 19.655 Å). Start with a short test:</p>
   <div class="code-static"><pre><code class="language-bash">export OMP_NUM_THREADS=8          # MBX runs in parallel with OpenMP
 python mbx_ase_water.py md $MBX_HOME/plugins/ase/examples/water/initial.extxyz --nvt 200 --nve 200</code></pre></div>
+  <p>We ran exactly this on 8 threads of an Intel Xeon Gold 5317; it took about 30 s. An extract of the output:</p>
+  <div class="code-static"><pre><code class="language-text">NVT
+   0.000 ps  T  303.8 K  Epot   -9.4236  Etot   -6.7069 kcal/mol per molecule
+   0.010 ps  T  290.4 K  Epot   -9.3407  Etot   -6.7442 kcal/mol per molecule
+   ...
+NVE: Etot must stay constant
+   0.000 ps  T  304.9 K  Epot   -9.5295  Etot   -6.8033 kcal/mol per molecule
+   0.010 ps  T  298.2 K  Epot   -9.4711  Etot   -6.8042 kcal/mol per molecule
+   0.020 ps  T  286.7 K  Epot   -9.3677  Etot   -6.8042 kcal/mol per molecule
+   ...
+   0.100 ps  T  286.9 K  Epot   -9.3693  Etot   -6.8042 kcal/mol per molecule</code></pre></div>
   <p>Check three things before going further:</p>
   <ol>
-    <li><strong>Time per step.</strong> Repeat with 1, 2, 4, 8 threads. Choose the number after which it stops getting faster, and estimate your production run from it.</li>
+    <li><strong>Time per step.</strong> Repeat with 1, 2, 4, 8 threads. Choose the number after which it stops getting faster, and estimate your production run from it. For one force evaluation of this box we measured the times below; your machine will differ.
+      <table>
+        <thead><tr><th>OpenMP threads</th><th class="num">1</th><th class="num">2</th><th class="num">4</th><th class="num">8</th><th class="num">16</th></tr></thead>
+        <tbody><tr><td>Seconds per step</td><td class="num">0.48</td><td class="num">0.32</td><td class="num">0.18</td><td class="num">0.08</td><td class="num">0.08</td></tr></tbody>
+      </table></li>
     <li><strong>Energy conservation.</strong> In the NVE part <code>Etot</code> may fluctuate but must not drift (Module 2).</li>
     <li><strong>Time step.</strong> MB-pol is flexible; the O–H stretch has a period of about 9 fs. Use 0.5 fs at most, or 0.2 fs for spectra. There is no rigid-water constraint, unlike in Module 9.</li>
   </ol>
@@ -373,20 +388,29 @@ python mbx_md.py -work_path . -init_file initial.extxyz -pbc True \
     -time_step 0.5 -sim_time 100 -interval 100        # sim_time in ps, interval in steps</code></pre></div>
   <h3>Analyse with what you already have</h3>
   <p>The trajectory is an ordinary ASE trajectory. The analysis functions of <a href="12-water-properties.html">Module 11</a> ($g_{OO}$, diffusion, density) apply without change, with one exception: for the dielectric constant the cell dipole must include the <em>induced</em> dipoles and the M-site charges, not just fixed atomic charges.</p>
+  <h3>A longer run, and what it gives</h3>
+  <p>5 ps of NVT followed by 10 ps of NVE (30,000 steps, 37 minutes on 8 threads), analysed with <a href="assets/code/mbx_analyse.py" download><code>mbx_analyse.py</code></a>:</p>
+  <div class="code-static"><pre><code class="language-bash">python mbx_ase_water.py md $MBX_HOME/plugins/ase/examples/water/initial.extxyz \
+    --nvt 10000 --nve 20000 --every 100 > md.out
+python mbx_analyse.py nve.traj md.out</code></pre></div>
+  <p>In the NVE part the temperature averaged 300.4 K and the total energy stayed constant: standard deviation 0.0008 kcal/mol per molecule, with no measurable drift. The potential energy was −9.32 kcal/mol per molecule.</p>
   <table>
-    <thead><tr><th>Quantity at 298 K</th><th class="num">Published MB-pol, classical [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</th><th class="num">Experiment</th></tr></thead>
+    <thead><tr><th>Quantity near 298 K</th><th class="num">Our 10 ps run</th><th class="num">Published MB-pol, classical [<a class="citation-ref" href="#ref-2" title="Jump to reference 2">2</a>]</th><th class="num">Experiment</th></tr></thead>
     <tbody>
-      <tr><td>Density (g/cm³)</td><td class="num">1.007</td><td class="num">0.997</td></tr>
-      <tr><td>Diffusion coefficient (Å²/ps), 256 molecules</td><td class="num">0.23</td><td class="num">0.23</td></tr>
-      <tr><td>Heat of vaporisation (kcal/mol)</td><td class="num">10.9</td><td class="num">10.5</td></tr>
+      <tr><td>Density (g/cm³)</td><td class="num">1.009 (set by the box)</td><td class="num">1.007</td><td class="num">0.997</td></tr>
+      <tr><td>Heat of vaporisation (kcal/mol)</td><td class="num">10.8</td><td class="num">10.9</td><td class="num">10.5</td></tr>
+      <tr><td>Diffusion coefficient (Å²/ps), 256 molecules</td><td class="num">0.28 (0.25–0.30)</td><td class="num">0.23</td><td class="num">0.23</td></tr>
+      <tr><td>First g<sub>OO</sub> peak: position (Å), height</td><td class="num">2.83, 2.65</td><td class="num">2.82, 2.68 (308 K)</td><td class="num">2.81, 2.48 (307 K)</td></tr>
+      <tr><td>Second g<sub>OO</sub> peak: position (Å)</td><td class="num">4.48</td><td class="num">4.51 (308 K)</td><td class="num">4.52 (307 K)</td></tr>
     </tbody>
   </table>
+  <p>The energy and the structure are already close to the published values. The diffusion coefficient is not converged: the two halves of this run give 0.25 and 0.30. The published values come from much longer simulations; do not quote transport properties from a run of this length. The heat of vaporisation uses the classical average potential energy of one isolated molecule, 0.91 kcal/mol, from a separate 100 ps run.</p>
   <details class="exercise">
     <summary>Exercise — What does the learned part do to the liquid?</summary>
     <p>Use <code>write_json(..., no_3b=True)</code> to switch off the three-body polynomials and compare the potential energy per molecule for <em>one</em> frame of the liquid with the full model. Then do the same with <code>no_2b=True</code>. Predict the signs first. Why should you not run dynamics with <code>no_2b=True</code>?</p>
     <details class="reveal">
       <summary>Hint and answer</summary>
-      <p>From 12.1 and 12.2: in the cyclic trimer the three-body polynomial adds +0.2 kcal/mol, a small correction. The two-body polynomial adds about +5 kcal/mol per hydrogen bond, because it supplies the Pauli repulsion. Without it the energy becomes far too negative, and nothing keeps the molecules apart: a dynamics run would collapse.</p>
+      <p>For the first frame of the box, MBX gives per molecule −9.42 kcal/mol with the full model, −9.74 without the three-body polynomials and −19.92 without the two-body polynomials. So the three-body polynomials add +0.32 kcal/mol, a small correction, and the two-body polynomials add +10.5 kcal/mol, because they supply the Pauli repulsion. Without them the energy is far too low, and nothing keeps the molecules apart at short range: a dynamics run would collapse. (Release each calculator before you build the next.)</p>
     </details>
   </details>
 </section>
