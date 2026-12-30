@@ -307,7 +307,7 @@ print(np.allclose(pip_monomer(*x, 4, sine), pip_monomer(x[1], x[0], x[2], 4, sin
   // ---------------------------------------------------------------- switching functions
   MD.lab("#lab-sw", {
     title: "The switches acting on the real MB-pol polynomials",
-    intro: "<p>Left: the two-body polynomial along the dimer O···O scan, with and without its switch. Right: the three-body energy of the cyclic trimer when it is expanded uniformly. Stored values from our evaluation of MB-pol.</p>",
+    intro: "<p>Left: the two-body polynomial along the dimer O···O scan, with and without its switch. Right: the three-body energy of the cyclic trimer when it is expanded uniformly. Values calculated with MBX; the curve without the switch comes from the same polynomial routine with the switch removed.</p>",
     controls: [{ type: "range", id: "R", label: "Mark the distance (Å)", min: 2.5, max: 7, step: 0.05, value: 4.5, fmt: (v) => v.toFixed(2) }, { type: "check", id: "zoom", label: "Zoom in on small energies", value: true }],
     cols: 2, panels: [{ id: "a", kind: "plot" }, { id: "b", kind: "plot" }, { id: "ro", kind: "readouts", span: true }],
     run(p, lab) {
@@ -328,7 +328,7 @@ print(np.allclose(pip_monomer(*x, 4, sine), pip_monomer(x[1], x[0], x[2], 4, sin
   const H = M.DATA.hole;
   MD.lab("#lab-hole", {
     title: "A real hole in MB-pol: moving H towards the neighbouring O",
-    intro: "<p>MB-pol energy of the water dimer when the donor hydrogen is displaced by Δx along its O–H bond, all other atoms fixed. Same idea as the distortion scans of Zhu and Paesani. Stored values from our evaluation of the original MB-pol.</p>",
+    intro: "<p>MB-pol energy of the water dimer when the donor hydrogen is displaced by Δx along its O–H bond, all other atoms fixed. Same idea as the distortion scans of Zhu and Paesani. Values calculated with MBX (original MB-pol).</p>",
     controls: [{ type: "range", id: "x", label: "Plot up to Δx (Å)", min: 0.5, max: 1.7, step: 0.05, value: 1.2, fmt: (v) => v.toFixed(2) }, { type: "check", id: "parts", label: "Show the separate terms", value: true }],
     cols: 1, panels: [{ id: "pl", kind: "plot", cls: "tall" }, { id: "ro", kind: "readouts" }],
     run(p, lab) {
