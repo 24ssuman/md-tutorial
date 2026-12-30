@@ -14,7 +14,7 @@ from ase import units
 from ase.io import read
 
 KCAL = units.kcal / units.mol
-# Average potential energy of one isolated MB-pol molecule at 298.15 K (classical Langevin MD, 100 ps)
+# Average potential energy of one isolated MB-pol molecule at 298.15 K (classical Langevin MD, 100 ps, this MBX)
 V_GAS = 0.912                              # kcal/mol; the harmonic estimate 1.5 RT is 0.889
 
 
