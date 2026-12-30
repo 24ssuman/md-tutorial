@@ -76,8 +76,17 @@ def cluster(positions):
     return attach_mbx(Atoms("OH2" * (len(positions) // 3), positions=positions))
 
 
+def release(atoms):
+    """MBX holds one system per process: release it before building the next calculator."""
+    atoms.calc.mbx.finalize()
+
+
 def energy(positions):
-    return cluster(positions).get_potential_energy() / KCAL
+    """Energy of a cluster in kcal/mol."""
+    atoms = cluster(positions)
+    e = atoms.get_potential_energy() / KCAL
+    release(atoms)
+    return e
 
 
 def check():
