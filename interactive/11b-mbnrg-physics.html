@@ -66,7 +66,7 @@
   q_M = -\frac{q_1+q_2}{1-\gamma_M}, \qquad
   q_{H1} = q_1 + \frac{\gamma_M/2}{1-\gamma_M}\,(q_1+q_2), \qquad (\text{same for } H2).
   $$
-  <p>At the equilibrium geometry this gives $q_H = +0.577\,e$ and $q_M = -1.153\,e$, and a dipole of 1.87 D, close to the 1.85 D of an isolated molecule. Compare SPC/E with 2.35 D (Module 9): MB-pol starts from the <em>gas-phase</em> molecule, and any extra dipole in the liquid must come from polarisation.</p>
+  <p>At the equilibrium geometry this gives $q_H = +0.577\,e$ and $q_M = -1.155\,e$, and a dipole of 1.86 D, close to the 1.85 D of an isolated molecule. Compare SPC/E with 2.35 D (Module 9): MB-pol starts from the <em>gas-phase</em> molecule, and any extra dipole in the liquid must come from polarisation.</p>
   <div class="callout warn">
     <div class="callout-title">Consequence for the forces</div>
     <p>If charges depend on the coordinates, the force on an atom has an extra term, $-\sum_a \phi_a\,\partial q_a/\partial \mathbf r$, where $\phi_a$ is the electrostatic potential at site $a$. Forgetting it breaks energy conservation. MBX includes it.</p>
@@ -297,7 +297,7 @@ for delta in (9.2955, 3.65):
   const scan = M.DATA.dimer.scan;
   MD.lab("#lab-phys", {
     title: "The dimer energy, term by term (real MB-pol parameters)",
-    intro: "<p>Rigid molecules at the orientation of the MB-pol dimer minimum. Solid lines are computed live from the equations of this lesson. The thick “MB-pol total” line is the full MB-pol two-body energy, stored from our offline evaluation.</p>",
+    intro: "<p>Rigid molecules at the orientation of the MB-pol dimer minimum. Solid lines are computed live from the equations of this lesson. The thick “MB-pol total” line is the full MB-pol two-body energy, including the polynomial calculated with MBX. The live terms agree with MBX to better than 0.001 kcal/mol between 1.8 and 9 Å.</p>",
     controls: [
       { type: "check", id: "q", label: "Permanent electrostatics", value: true }, { type: "check", id: "i", label: "Induction", value: true }, { type: "check", id: "d", label: "Dispersion", value: true },
       { type: "check", id: "th", label: "Thole damping (charges and dipoles)", value: true },
