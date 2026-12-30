@@ -13,7 +13,7 @@ Static web pages for the whole tutorial; no build step. Serve this folder with a
 - `assets/js/core.js` — page shell (navigation, presentation mode, quizzes, tabs), Plotly wrapper and the `MD.lab` interactive-panel framework.
 - `assets/js/water.js` — browser water engine (rigid SPC/SPC-E and flexible SPC/Fw, Ewald sum, SHAKE/RATTLE, thermostat, RDF, hydrogen bonds), used by Modules 9 and 11.
 - `assets/js/mbpol.js` — physics part of MB-pol and stored polynomial scans, used by Modules 12.1 to 12.4.
-- `assets/code/` — the Python (ASE) scripts behind the printed code cells of Modules 8, 9 and 11 and the MBX script of Module 12.6, with their own README.
+- `assets/code/` — the Python (ASE) scripts behind the printed code cells of Modules 8, 9 and 11 and the MBX scripts behind the numbers of Modules 12.1 to 12.6, with their own README.
 - `assets/favicon.svg` — site icon.
 
 KaTeX, highlight.js and Plotly are loaded from public CDNs.

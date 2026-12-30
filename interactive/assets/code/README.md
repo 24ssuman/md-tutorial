@@ -1,6 +1,6 @@
 # ASE scripts behind the water modules
 
-Plain Python files. All except `mbx_ase_water.py` were run to produce the code cells and printed outputs on the course pages. They need `numpy`, `scipy` and `ase` (tested with ASE 3.26).
+Python files (and one small C++ program) that were run to produce the code cells, printed outputs and numbers on the course pages. They need `numpy`, `scipy` and `ase` (tested with ASE 3.26; the MBX scripts with ASE 3.27).
 
 | File | Used in | What it does |
 |---|---|---|
@@ -10,7 +10,10 @@ Plain Python files. All except `mbx_ase_water.py` were run to produce the code c
 | `m9_boxes.py` | Module 9 | A box of liquid water: `python m9_boxes.py spce 64 2.0 1500 150` (model, molecules, time step in fs, steps, log interval). |
 | `m12_production.py` | Module 11 | 125 SPC/E molecules: equilibration, 16 ps of NVE, and sampling of the energy, oxygen positions, box dipole, pressure and hydrogen bonds into `m12_out.npz`. About 15 to 20 minutes. |
 | `m12_analyse.py` | Module 11 | Turns `m12_out.npz` into heat of vaporisation, g_OO, diffusion constant (with finite-size correction), dielectric constant and pressure. |
-| `mbx_ase_water.py` | Module 12.6 | MB-pol through MBX and its ASE plugin: `check`, `dimer`, `scan`, `trimer` and `md` tasks. Needs MBX (not a pip package) and `ase_mbx`. **Not yet run with MBX**; tested only with a stand-in calculator. |
+| `mbx_ase_water.py` | Module 12.6 | MB-pol through MBX and its ASE plugin: `check`, `dimer`, `scan`, `trimer` and `md` tasks. Needs MBX (not a pip package) and `ase_mbx`. Run with a 1.4.2 development build of MBX. |
+| `mbx_analyse.py` | Module 12.6 | Energy conservation, temperature, heat of vaporisation, g_OO peaks and diffusion from the `md` task: `python mbx_analyse.py nve.traj md.out`. |
+| `mbx_reference.py` | Modules 12.1 to 12.4, 12.6 | Recomputes the course's MB-pol numbers with MBX (dimer and cluster energies, charges, the scans stored in `mbpol.js`). Imports `mbx_ase_water.py`. |
+| `mbx_poly2b.cpp` | Module 12.3 | The two-body polynomial with and without its switch, linked to the installed MBX; used by `mbx_reference.py`. Build commands are in the file. |
 
 The `m12_` prefix and the page file names keep the older numbering, in which the water-properties module was number 12.
 
