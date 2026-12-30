@@ -38,7 +38,7 @@ TRIMER = np.array([
     [-1.101364, -1.974559,  0.773610],
 ])
 
-# Expected values in kcal/mol, from an independent Python evaluation of the published MB-pol equations
+# Values in kcal/mol obtained with MBX 1.4.2; your installation should reproduce them
 EXPECT_DIMER = dict(one_body=0.029, two_body=4.116, dispersion=-2.197, permanent=-5.702, induced=-1.210, total=-4.963)
 
 

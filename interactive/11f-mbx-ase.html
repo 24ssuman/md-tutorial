@@ -39,9 +39,9 @@
       <li>How to run and check an MD simulation of the liquid.</li>
     </ul>
   </div>
-  <div class="callout warn">
-    <div class="callout-title">Status of this page: not yet run with MBX</div>
-    <p>The installation steps follow the MBX documentation, version 1.4.0, read in December 2026 [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>]. We have not installed MBX for this course yet. Our script was tested only against a stand-in calculator with the same interface. The expected energies come from our own Python evaluation of the published equations (12.1). If your output differs from this page, trust MBX and its documentation.</p>
+  <div class="callout tip">
+    <div class="callout-title">Where the outputs on this page come from</div>
+    <p>They were calculated with MBX and its ASE plugin, using a 1.4.2 development build of the code. The installation steps follow the documentation of the public release, 1.4.0 [<a class="citation-ref" href="#ref-1" title="Jump to reference 1">1</a>], whose plugin has the same calls and example box; that release was not rebuilt for this page. If your output differs from this page, trust MBX and its documentation.</p>
   </div>
 </header>
 
@@ -90,7 +90,7 @@ python -c "import ase_mbx; print('plugin found')"</code></pre></div>
       <tr><td><code>realspace_cutoff</code></td><td>cutoff of real-space electrostatics and dispersion (Å)</td><td>9.0 periodic; very large for clusters</td><td>Supplement S3</td></tr>
       <tr><td><code>alpha_ewald_elec</code>, <code>alpha_ewald_disp</code></td><td>Ewald splitting for electrostatics and dispersion (Å⁻¹)</td><td><strong>0.6 periodic, 0.0 for clusters</strong></td><td>Supplement S3</td></tr>
       <tr><td><code>grid_density_*</code>, <code>spline_order_*</code></td><td>particle-mesh grid points per Å, spline order</td><td>2.5, 6</td><td>Supplement S3</td></tr>
-      <tr><td><code>dipole_method</code></td><td>solver for the induced dipoles: <code>iter</code>, <code>cg</code>, <code>aspc</code></td><td><code>cg</code></td><td>12.2, Lesson 3</td></tr>
+      <tr><td><code>dipole_method</code></td><td>solver for the induced dipoles: <code>iter</code>, <code>cg</code>, <code>aspc</code></td><td><code>cg</code> (for the dimer, <code>iter</code> gives 0.001 kcal/mol less binding at this tolerance)</td><td>12.2, Lesson 3</td></tr>
       <tr><td><code>dipole_tolerance</code>, <code>dipole_max_it</code></td><td>convergence threshold, maximum iterations</td><td>1e-8, 100</td><td>12.2</td></tr>
       <tr><td><code>ignore_2b_poly</code>, <code>ignore_3b_poly</code></td><td>switch polynomials off for the listed molecules</td><td><code>[]</code></td><td>useful for learning: gives $V_\text{phys}$ alone</td></tr>
       <tr><td><code>box</code></td><td>cell, 9 numbers</td><td><code>[]</code>, ASE passes the cell</td><td></td></tr>
@@ -112,7 +112,7 @@ atoms.calc = MBXCalculator(
     nat_monomers=[3],            # atoms in each molecule
     monomer_names=["h2o"],       # "h2o" selects MB-pol
 )
-print(atoms.get_potential_energy())      # expected: 0.196946434 eV
+print(atoms.get_potential_energy())      # 0.196946434 eV
 print(atoms.get_forces())</code></pre></div>
   <table>
     <thead><tr><th>Expected forces (eV/Å)</th><th class="num">$x$</th><th class="num">$y$</th><th class="num">$z$</th></tr></thead>
@@ -151,7 +151,7 @@ mu = atoms.calc.get_induced_site_dipoles(atoms)                   # e Å, sites 
 q  = atoms.calc.get_electrostatic_site_charges(atoms)             # geometry-dependent charges</code></pre></div>
   <p>For the MB-pol dimer minimum you should find these values, which are the lab of 12.2 at 2.92 Å:</p>
   <table>
-    <thead><tr><th>Term</th><th>Attribute</th><th class="num">Expected (kcal/mol)</th></tr></thead>
+    <thead><tr><th>Term</th><th>Attribute</th><th class="num">MBX (kcal/mol)</th></tr></thead>
     <tbody>
       <tr><td>Distortion of the molecules</td><td><code>one_body</code></td><td class="num">+0.029</td></tr>
       <tr><td>Two-body polynomial</td><td><code>two_body</code></td><td class="num">+4.116</td></tr>
@@ -161,7 +161,14 @@ q  = atoms.calc.get_electrostatic_site_charges(atoms)             # geometry-dep
       <tr><td><strong>Total</strong></td><td></td><td class="num"><strong>−4.963</strong></td></tr>
     </tbody>
   </table>
-  <p>For the trimer the script computes the seven subsystem energies and combines them as in 12.1. Expected: one-body +0.319, two-body −13.750, three-body −2.260 kcal/mol.</p>
+  <p>For the trimer the script computes the seven subsystem energies and combines them as in 12.1. It prints:</p>
+  <div class="code-static"><pre><code class="language-text">one-body    0.319
+two-body  -13.750
+three-body -2.260   kcal/mol</code></pre></div>
+  <div class="callout warn">
+    <div class="callout-title">One system at a time</div>
+    <p>The MBX library holds a single molecular system per process. Before you build a second calculator, release the first with <code>atoms.calc.mbx.finalize()</code>, as the function <code>release()</code> in the script does. Without it the development build stops with <code>RuntimeError: MBX exposes one process-global system</code>.</p>
+  </div>
   <div class="quiz" data-answer="2">
     <p class="q">Why is <code>parts.two_body</code> positive although two water molecules attract each other?</p>
     <ol class="choices">
@@ -213,7 +220,7 @@ TRIMER = np.array([
     [-1.101364, -1.974559,  0.773610],
 ])
 
-# Expected values in kcal/mol, from an independent Python evaluation of the published MB-pol equations
+# Values in kcal/mol obtained with MBX 1.4.2; your installation should reproduce them
 EXPECT_DIMER = dict(one_body=0.029, two_body=4.116, dispersion=-2.197, permanent=-5.702, induced=-1.210, total=-4.963)
 
 
@@ -251,8 +258,17 @@ def cluster(positions):
     return attach_mbx(Atoms("OH2" * (len(positions) // 3), positions=positions))
 
 
+def release(atoms):
+    """MBX holds one system per process: release it before building the next calculator."""
+    atoms.calc.mbx.finalize()
+
+
 def energy(positions):
-    return cluster(positions).get_potential_energy() / KCAL
+    """Energy of a cluster in kcal/mol."""
+    atoms = cluster(positions)
+    e = atoms.get_potential_energy() / KCAL
+    release(atoms)
+    return e
 
 
 def check():
@@ -384,6 +400,7 @@ python mbx_md.py -work_path . -init_file initial.extxyz -pbc True \
       <tr><td>Error about Ewald and periodicity</td><td><code>alpha_ewald_*</code> does not match <code>atoms.pbc</code></td><td>0.0 for clusters, 0.6 for boxes; periodicity in all three directions or none</td></tr>
       <tr><td>Absurdly high energy</td><td>Wrong atom order, or molecules cut by the periodic boundary</td><td>Order O, H, H; keep each molecule whole</td></tr>
       <tr><td>Dipoles do not converge</td><td>Overlapping molecules or exploding dynamics</td><td>Inspect the last frame; relax the start; reduce the time step (12.2)</td></tr>
+      <tr><td>“MBX exposes one process-global system”</td><td>A second calculator while the first is still alive</td><td><code>atoms.calc.mbx.finalize()</code> on the first</td></tr>
       <tr><td>Very slow</td><td>One thread; box too large</td><td>Set <code>OMP_NUM_THREADS</code>; for big systems use LAMMPS with the MPI build</td></tr>
     </tbody>
   </table>
